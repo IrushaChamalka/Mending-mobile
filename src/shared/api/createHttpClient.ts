@@ -42,6 +42,8 @@ export interface HttpRequestOptions {
   useServerMessage?: boolean;
   /** Maps backend validation messages to form fields (API_CONTRACT §7). */
   fieldErrorMap?: FieldErrorMap;
+  /** 401 / 403 messages that mean a typed password is wrong; they never end the session (apiError). */
+  credentialErrorMap?: FieldErrorMap;
 }
 
 export interface UploadRequestOptions extends HttpRequestOptions {
@@ -173,6 +175,7 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
       method: spec.method,
       useServerMessage: spec.options.useServerMessage,
       fieldErrorMap: spec.options.fieldErrorMap,
+      credentialErrorMap: spec.options.credentialErrorMap,
     };
     const bridge = spec.options.skipAuth ? null : config.getAuthBridge();
     if (bridge && renewal) await renewal;

@@ -176,8 +176,11 @@ The EAS project is `@irusha/stitchflow` (`extra.eas.projectId` in `app.config.ts
 
 ```sh
 npx eas-cli@latest build --platform android --profile hosted-test   # cloud build, download link when done
-scripts/build-test-apk.sh                                             # local build; needs JDK 17 and an Android SDK
+scripts/build-release-apk.sh                                          # local build, signed with the EAS-managed release key
+scripts/build-test-apk.sh                                             # local build, debug key; no EAS login needed
 ```
+
+Both local builds need Bun, JDK 17 and an Android SDK with the NDK. `build-release-apk.sh` runs `eas build --local` on this machine, so it also needs `eas login`. It downloads the app's signing key from EAS for the build, and the APK can be installed over earlier builds signed with that key, including cloud builds. It uses the profile's env from `eas.json`, not `.env`, and builds only phone ABIs unless `ARCHITECTURES` says otherwise. `build-test-apk.sh` signs with the debug keystore, so its APK can never be published or updated by a properly signed build.
 
 The hosted backend serves plain HTTP, so this profile sets `EXPO_PUBLIC_ALLOW_INSECURE_HTTP=true` (the env check otherwise demands `https://` outside development) and `app.config.ts` adds Android's `usesCleartextTraffic` because the API URL is `http://`. Neither happens for an `https://` URL, and the env check refuses the opt-in in a production build. The hosted server runs the same API as `feature/tecnyne-10-14-2026-TEC9-91`; it has no withdrawal-request, payout-account or password-reset endpoints, so those screens stay hidden as against any real backend.
 
@@ -186,7 +189,6 @@ Set `EXPO_PUBLIC_API_URL` (HTTPS) and `EXPO_PUBLIC_SENTRY_DSN` as EAS environmen
 Before the first store release:
 
 - confirm the bundle identifier and package name in `app.config.ts`;
-- replace the placeholder icon, adaptive icon and splash, and the logo mark in `src/shared/ui/AuthHeader.tsx`, with exports from Figma (`docs/DESIGN_INVENTORY.md` §10);
 - serve the backend over HTTPS (`docs/API_CONTRACT.md` Gap 17).
 
 ## Docs

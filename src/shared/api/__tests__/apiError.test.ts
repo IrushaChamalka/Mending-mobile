@@ -106,6 +106,50 @@ describe('apiErrorFromResponse', () => {
   });
 });
 
+describe('apiErrorFromResponse with a credentialErrorMap (change password)', () => {
+  const passwordRequest = {
+    endpoint: '/api/v1/auth/change-password',
+    method: 'POST',
+    credentialErrorMap: {
+      'Current password does not match': 'currentPassword',
+      'New password must be different': 'newPassword',
+    },
+  };
+
+  it('turns a 401 for a wrong current password into a field error, so the session survives', () => {
+    const error = apiErrorFromResponse(
+      401,
+      envelope(401, 'Current password does not match.'),
+      passwordRequest,
+    );
+    expect(error.type).toBe('validation');
+    expect(error.status).toBe(401);
+    expect(error.fieldErrors).toEqual({ currentPassword: 'Current password does not match.' });
+  });
+
+  it('does the same for the 403 about reusing the current password', () => {
+    const error = apiErrorFromResponse(
+      403,
+      envelope(403, 'New password must be different from current password.'),
+      passwordRequest,
+    );
+    expect(error.type).toBe('validation');
+    expect(error.fieldErrors).toEqual({
+      newPassword: 'New password must be different from current password.',
+    });
+  });
+
+  it('still treats a token failure on the same endpoint as an ended session', () => {
+    const error = apiErrorFromResponse(
+      401,
+      envelope(401, 'Authentication token is missing or invalid'),
+      passwordRequest,
+    );
+    expect(error.type).toBe('unauthorized');
+    expect(error.fieldErrors).toEqual({});
+  });
+});
+
 describe('mapFieldErrors', () => {
   it('keeps the first message per field and ignores unmatched messages', () => {
     expect(

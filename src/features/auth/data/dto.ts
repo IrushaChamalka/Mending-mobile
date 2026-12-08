@@ -29,18 +29,29 @@ const loginUserSchema = z.object({
   nic: z.string().nullish(),
   gender: z.string().nullish(),
   isActive: z.boolean().optional(),
+  /** True while the account still has the temporary password an admin set. */
+  mustChangePassword: z.boolean().optional(),
   createdById: z.string().nullish(),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),
 });
 
-/** `data` of the mobile login response. */
+/**
+ * `data` of the mobile login response, and of the first-time password response (same shape, with
+ * `mustChangePassword: false`).
+ */
 export const mobileLoginResponseSchema = z.object({
   accessToken: z.string().min(1),
   /** Always "Bearer". */
   tokenType: z.string().optional(),
   /** The JWT lifetime, e.g. "7d". */
   expiresIn: z.string().optional(),
+  /**
+   * The account still has the temporary password an admin set (new accounts and admin resets). The
+   * app then asks for a new one (POST /auth/first-time-password) before it opens. The backend does
+   * not enforce this on other endpoints (API_CONTRACT Gap 29).
+   */
+  mustChangePassword: z.boolean().optional(),
   user: loginUserSchema,
 });
 
@@ -51,6 +62,26 @@ export type MobileLoginResponseDto = z.infer<typeof mobileLoginResponseSchema>;
 export const loginFieldErrorMap: FieldErrorMap = {
   'Mobile number': 'phone',
   Password: 'password',
+};
+
+/** Body of POST /api/v1/auth/first-time-password (backend FirstTimePasswordDto). */
+export interface FirstTimePasswordRequestDto {
+  /** What the user signed in with: mobile number, employee ID or email. */
+  phoneOrUserId: string;
+  /** The password the admin issued, as typed at sign-in. */
+  temporaryPassword: string;
+  /** At least 8 characters, different from the temporary one. */
+  newPassword: string;
+}
+
+/** FirstTimePasswordDto validation messages mapped to the set-password form. */
+export const firstTimePasswordFieldErrorMap: FieldErrorMap = {
+  'New password': 'newPassword',
+};
+
+/** The 403 for reusing the temporary password belongs on the new-password field. */
+export const firstTimePasswordCredentialErrorMap: FieldErrorMap = {
+  'New password cannot be identical': 'newPassword',
 };
 
 /*
@@ -87,7 +118,7 @@ export const passwordResetVerifyResponseSchema = z.object({
 /** Body of POST /api/v1/auth/mobile/password-reset/complete. */
 export interface PasswordResetCompleteRequestDto {
   resetToken: string;
-  /** Same rule as the login: at least 6 characters. */
+  /** At least 8 characters, like the backend's other new-password DTOs. */
   newPassword: string;
 }
 

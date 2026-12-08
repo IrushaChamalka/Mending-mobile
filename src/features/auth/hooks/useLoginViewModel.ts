@@ -46,7 +46,10 @@ export interface LoginViewModel {
   noticeMessage: string | null;
 }
 
-/** Sign-in screen state. A successful sign-in flips the session, and the root guard opens the app. */
+/**
+ * Sign-in screen state. A successful sign-in flips the session, and the root guard opens the app. An
+ * account still on its admin-issued temporary password goes to the set-password screen first.
+ */
 export function useLoginViewModel(): LoginViewModel {
   const signOutReason = useSignOutReason();
   const { notice } = useLocalSearchParams<{ notice?: string }>();
@@ -60,6 +63,12 @@ export function useLoginViewModel(): LoginViewModel {
     mutationFn: signIn,
     // Fail fast with the offline message instead of waiting for the network to come back.
     networkMode: 'always',
+    onSuccess: (result) => {
+      if (result.status !== 'mustChangePassword') return;
+      // The session service holds the typed password for the next step; the form forgets it.
+      resetField('password');
+      router.push('/set-password');
+    },
     onError: (error) => {
       for (const [field, message] of Object.entries(toApiError(error).fieldErrors)) {
         if (isLoginField(field)) setError(field, { type: 'server', message });

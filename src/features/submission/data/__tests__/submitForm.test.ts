@@ -1,72 +1,86 @@
-import { NOTE_MAX_LENGTH, submitFormSchema, type SubmitFormInput } from '../submitForm';
+import {
+  emptySubmitForm,
+  NOTE_MAX_LENGTH,
+  submitFormSchema,
+  totalPieces,
+  type SubmitFormInput,
+} from '../submitForm';
 
 function parse(overrides: Partial<SubmitFormInput>): ReturnType<typeof submitFormSchema.safeParse> {
   return submitFormSchema.safeParse({
-    completedQuantity: '120',
-    acceptedQuantity: '',
+    lines: [{ quantity: '120' }],
     note: '',
     ...overrides,
   });
 }
 
-function firstError(overrides: Partial<SubmitFormInput>, field: keyof SubmitFormInput): string {
+/** The first message on a path such as ['lines', 0, 'quantity'] or ['note']. */
+function firstError(
+  overrides: Partial<SubmitFormInput>,
+  path: readonly (string | number)[],
+): string {
   const result = parse(overrides);
   if (result.success) throw new Error('Expected the form to be invalid');
-  return result.error.issues.find((issue) => issue.path[0] === field)?.message ?? '';
+  return (
+    result.error.issues.find((issue) => path.every((part, index) => issue.path[index] === part))
+      ?.message ?? ''
+  );
 }
 
 describe('submitFormSchema', () => {
-  it('turns the fields into the backend values, leaving empty optional fields out', () => {
-    const result = parse({ completedQuantity: ' 120 ', note: '  ' });
-    expect(result.success && result.data).toEqual({
-      completedQuantity: 120,
-      acceptedQuantity: null,
-      note: null,
-    });
+  it('turns the fields into the backend values, leaving an empty note out', () => {
+    const result = parse({ lines: [{ quantity: ' 120 ' }], note: '  ' });
+    expect(result.success && result.data).toEqual({ lines: [{ quantity: 120 }], note: null });
   });
 
-  it('keeps the accepted quantity and a trimmed note', () => {
-    const result = parse({ acceptedQuantity: '118', note: '  Two collars re-stitched. ' });
+  it('reads an empty line as zero and keeps a trimmed note', () => {
+    const result = parse({
+      lines: [{ quantity: '118' }, { quantity: '' }],
+      note: '  Two collars re-stitched. ',
+    });
     expect(result.success && result.data).toEqual({
-      completedQuantity: 120,
-      acceptedQuantity: 118,
+      lines: [{ quantity: 118 }, { quantity: 0 }],
       note: 'Two collars re-stitched.',
     });
   });
 
-  it('accepts zero completed pieces, as the backend does', () => {
-    expect(parse({ completedQuantity: '0' }).success).toBe(true);
-  });
-
-  it('requires the completed quantity', () => {
-    expect(firstError({ completedQuantity: '' }, 'completedQuantity')).toBe(
-      'Enter how many pieces you completed.',
+  it('needs some pieces in total, as the backend does for order tasks', () => {
+    expect(firstError({ lines: [{ quantity: '' }] }, ['lines', 0, 'quantity'])).toBe(
+      'Enter how many pieces you finished.',
     );
+    expect(firstError({ lines: [{ quantity: '0' }, { quantity: '0' }] }, ['lines', 0])).toBe(
+      'Enter how many pieces you finished.',
+    );
+    expect(parse({ lines: [{ quantity: '0' }, { quantity: '4' }] }).success).toBe(true);
   });
 
   it('allows whole numbers only', () => {
-    expect(firstError({ completedQuantity: '12.5' }, 'completedQuantity')).toBe(
+    expect(firstError({ lines: [{ quantity: '12.5' }] }, ['lines', 0, 'quantity'])).toBe(
       'Use whole numbers only.',
     );
-    expect(firstError({ completedQuantity: '-3' }, 'completedQuantity')).toBe(
+    expect(firstError({ lines: [{ quantity: '-3' }] }, ['lines', 0, 'quantity'])).toBe(
       'Use whole numbers only.',
     );
-    expect(firstError({ acceptedQuantity: '1e3' }, 'acceptedQuantity')).toBe(
-      'Use whole numbers only.',
-    );
-  });
-
-  it('does not accept more accepted pieces than completed pieces', () => {
-    expect(firstError({ acceptedQuantity: '121' }, 'acceptedQuantity')).toBe(
-      'Accepted pieces cannot be more than completed pieces.',
-    );
-    expect(parse({ acceptedQuantity: '120' }).success).toBe(true);
+    expect(
+      firstError({ lines: [{ quantity: '4' }, { quantity: '1e3' }] }, ['lines', 1, 'quantity']),
+    ).toBe('Use whole numbers only.');
   });
 
   it('limits the note to 500 characters', () => {
     expect(parse({ note: 'a'.repeat(NOTE_MAX_LENGTH) }).success).toBe(true);
-    expect(firstError({ note: 'a'.repeat(NOTE_MAX_LENGTH + 1) }, 'note')).toBe(
+    expect(firstError({ note: 'a'.repeat(NOTE_MAX_LENGTH + 1) }, ['note'])).toBe(
       'Keep the note under 500 characters.',
     );
+  });
+});
+
+describe('emptySubmitForm and totalPieces', () => {
+  it('has a field per line, and at least one', () => {
+    expect(emptySubmitForm(3).lines).toHaveLength(3);
+    expect(emptySubmitForm(0).lines).toHaveLength(1);
+  });
+
+  it('adds the lines up', () => {
+    expect(totalPieces({ lines: [{ quantity: 120 }, { quantity: 12 }], note: null })).toBe(132);
   });
 });

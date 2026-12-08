@@ -1,8 +1,14 @@
 import { toCalendarDate } from '@/shared/utils/date';
 
-import type { ApprovedEarning, PaymentMethod, SalaryPayment } from '../types';
+import type {
+  Allowance,
+  ApprovedEarning,
+  PaymentMethod,
+  SalaryPayment,
+  SalaryPaymentType,
+} from '../types';
 
-import type { SalaryAssignmentDto, SalaryPaymentDto } from './dto';
+import type { ExpenseDto, SalaryAssignmentDto, SalaryPaymentDto } from './dto';
 
 const PAYMENT_METHODS: readonly PaymentMethod[] = [
   'BANK_TRANSFER',
@@ -10,6 +16,8 @@ const PAYMENT_METHODS: readonly PaymentMethod[] = [
   'CHEQUE',
   'ONLINE_CARD',
 ];
+
+const PAYMENT_TYPES: readonly SalaryPaymentType[] = ['PARTIAL', 'MONTHLY_SETTLEMENT', 'ADJUSTMENT'];
 
 function textOrNull(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
@@ -20,15 +28,22 @@ function toPaymentMethod(value: string): PaymentMethod {
   return PAYMENT_METHODS.find((method) => method === value) ?? 'OTHER';
 }
 
+function toPaymentType(value: string | undefined): SalaryPaymentType {
+  // Payments recorded before payment types existed default to PARTIAL on the backend.
+  if (value === undefined) return 'PARTIAL';
+  return PAYMENT_TYPES.find((type) => type === value) ?? 'OTHER';
+}
+
 export function toApprovedEarning(dto: SalaryAssignmentDto): ApprovedEarning {
+  const hidden = dto.showPriceOnMobile === false;
   return {
+    id: dto.assignmentItemId ?? dto.assignmentId,
     assignmentId: dto.assignmentId,
     orderNumber: dto.orderNumber,
     serviceName: textOrNull(dto.serviceName),
     date: toCalendarDate(dto.assignmentDate),
     acceptedQuantity: dto.acceptedQuantity,
-    completedQuantity: dto.completedQuantity,
-    amount: dto.earnedAmount,
+    amount: hidden ? null : (dto.earnedAmount ?? null),
   };
 }
 
@@ -38,7 +53,24 @@ export function toSalaryPayment(dto: SalaryPaymentDto): SalaryPayment {
     paymentNumber: dto.paymentNumber,
     amount: dto.amount,
     method: toPaymentMethod(dto.paymentMethod),
+    type: toPaymentType(dto.paymentType),
+    salaryMonth: textOrNull(dto.salaryMonth),
     paidAt: dto.paidAt,
+    referenceNumber: textOrNull(dto.referenceNumber),
+    notes: textOrNull(dto.notes),
+  };
+}
+
+export function toAllowance(dto: ExpenseDto): Allowance {
+  return {
+    id: dto.id,
+    number: dto.expenseNumber,
+    date: toCalendarDate(dto.expenseDate),
+    amount: dto.amount,
+    currency: textOrNull(dto.currency) ?? 'LKR',
+    status: dto.status,
+    method: dto.paymentMethod ? toPaymentMethod(dto.paymentMethod) : null,
+    givenAt: dto.givenAt ?? null,
     referenceNumber: textOrNull(dto.referenceNumber),
     notes: textOrNull(dto.notes),
   };

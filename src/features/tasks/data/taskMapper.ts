@@ -1,33 +1,71 @@
+import { resolveMediaUrl } from '@/shared/api/mediaUrl';
 import { toCalendarDate } from '@/shared/utils/date';
-import { formatCount, roundToCents } from '@/shared/utils/number';
 
-import type { Task } from '../types';
+import type { Task, TaskAllowance, TaskWorkItem, TaskWorkLine } from '../types';
 
-import type { MyTaskDto } from './dto';
-
-/** The my-tasks payload has no unit yet (API_CONTRACT Gap 10); the designs count garments. */
-const TARGET_UNIT = 'garments';
+import type { AssignmentItemDto, CatalogOptionDto, MyTaskDto, SampleLineDto } from './dto';
 
 function textOrNull(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
 }
 
-/** "Mending · 120 garments", or just the service when no target was set. */
-function taskTitle(work: string, target: number): string {
-  return target > 0 ? `${work} · ${formatCount(target)} ${TARGET_UNIT}` : work;
+function toWorkLine(option: CatalogOptionDto): TaskWorkLine {
+  return {
+    orderLineId: option.orderLineId,
+    serviceId: option.serviceId,
+    serviceName: textOrNull(option.serviceName),
+    garmentDescription: textOrNull(option.garmentDescription),
+    unitRate: option.unitRate ?? null,
+  };
+}
+
+function itemToWorkItem(item: AssignmentItemDto): TaskWorkItem {
+  return {
+    id: item.id,
+    serviceName: textOrNull(item.serviceName),
+    garmentDescription: textOrNull(item.garmentDescription),
+    quantity: item.acceptedQuantity,
+    amount: item.earnedAmount ?? null,
+  };
+}
+
+function sampleLineToWorkItem(line: SampleLineDto): TaskWorkItem {
+  return {
+    id: line.id,
+    serviceName: textOrNull(line.serviceName),
+    garmentDescription: null,
+    quantity: line.acceptedQuantity,
+    amount: null,
+  };
+}
+
+function toAllowance(dto: MyTaskDto['dailyExpense']): TaskAllowance | null {
+  if (!dto) return null;
+  return {
+    amount: dto.amount,
+    currency: dto.currency,
+    status: dto.status,
+    givenAt: dto.givenAt ?? null,
+  };
 }
 
 export function toTask(dto: MyTaskDto): Task {
   const line = dto.orderLine;
+  const type = dto.taskType ?? 'ORDER';
   const isSubmitted = Boolean(dto.submittedAt);
   const serviceName = textOrNull(line.serviceName);
   const garmentDescription = textOrNull(line.garmentDescription);
-  const unitRate = dto.unitRate ?? line.unitRate ?? 0;
+  const showPrice = dto.showPriceOnMobile !== false;
+  const workItems =
+    type === 'SAMPLE'
+      ? (dto.lines ?? []).map(sampleLineToWorkItem)
+      : (dto.items ?? []).map(itemToWorkItem);
 
   return {
     id: dto.assignmentId,
-    title: taskTitle(serviceName ?? garmentDescription ?? 'Task', dto.targetQuantity),
+    type,
+    title: serviceName ?? garmentDescription ?? 'Task',
     garment: {
       description: garmentDescription,
       color: textOrNull(line.color),
@@ -36,19 +74,13 @@ export function toTask(dto: MyTaskDto): Task {
     },
     status: dto.status,
     dueDate: toCalendarDate(dto.assignmentDate),
-    target: {
-      value: dto.targetQuantity,
-      unit: TARGET_UNIT,
-      achieved: dto.status === 'REVIEWED' ? dto.acceptedQuantity : dto.completedQuantity,
-    },
     latestSubmission:
       isSubmitted && dto.submittedAt
         ? {
-            photoUrl: textOrNull(dto.customerSignatureUrl),
+            photoUrl: resolveMediaUrl(dto.customerSignatureUrl),
             note: textOrNull(dto.notes),
             submittedAt: dto.submittedAt,
-            completedQuantity: dto.completedQuantity,
-            acceptedQuantity: dto.acceptedQuantity,
+            quantity: dto.acceptedQuantity,
           }
         : null,
     review:
@@ -57,22 +89,22 @@ export function toTask(dto: MyTaskDto): Task {
             reviewedAt: dto.reviewedAt ?? null,
             notes: textOrNull(dto.reviewNotes),
             acceptedQuantity: dto.acceptedQuantity,
-            completedQuantity: dto.completedQuantity,
           }
         : null,
     instructions: isSubmitted ? null : textOrNull(dto.notes),
     serviceName,
     orderNumber: textOrNull(dto.orderNumber),
+    productionNumber: textOrNull(dto.prdNumber),
     customerName: textOrNull(dto.customerName),
     location: textOrNull(dto.location),
     acceptedAt: dto.acceptedAt ?? null,
-    // The backend sends the products; recomputing them keeps the model right if one is missing.
     payout: {
-      unitRate,
-      estimated: dto.estimatedPayout ?? roundToCents(dto.targetQuantity * unitRate),
-      completed: dto.completedPayout ?? roundToCents(dto.completedQuantity * unitRate),
-      accepted: dto.acceptedPayout ?? roundToCents(dto.acceptedQuantity * unitRate),
+      unitRate: showPrice ? (dto.unitRate ?? line.unitRate ?? null) : null,
+      accepted: showPrice ? (dto.acceptedPayout ?? null) : null,
     },
     rejectionReason: textOrNull(dto.rejectionReason),
+    workLines: type === 'SAMPLE' ? [] : (dto.catalogOptions ?? []).map(toWorkLine),
+    workItems,
+    allowance: toAllowance(dto.dailyExpense),
   };
 }

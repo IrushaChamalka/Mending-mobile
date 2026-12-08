@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import type { AllowancesViewModel } from '../../hooks/useAllowancesViewModel';
 import type { EarningsHistoryViewModel } from '../../hooks/useEarningsHistoryViewModel';
 import type { EarningsViewModel } from '../../hooks/useEarningsViewModel';
+import AllowancesScreen from '../AllowancesScreen';
 import EarningsHistoryScreen from '../EarningsHistoryScreen';
 import EarningsScreen from '../EarningsScreen';
 
@@ -14,6 +16,7 @@ jest.mock('../../hooks/useEarningsViewModel', () => ({ useEarningsViewModel: jes
 jest.mock('../../hooks/useEarningsHistoryViewModel', () => ({
   useEarningsHistoryViewModel: jest.fn(),
 }));
+jest.mock('../../hooks/useAllowancesViewModel', () => ({ useAllowancesViewModel: jest.fn() }));
 
 const { useEarningsViewModel } = jest.requireMock<{ useEarningsViewModel: jest.Mock }>(
   '../../hooks/useEarningsViewModel',
@@ -21,6 +24,9 @@ const { useEarningsViewModel } = jest.requireMock<{ useEarningsViewModel: jest.M
 const { useEarningsHistoryViewModel } = jest.requireMock<{
   useEarningsHistoryViewModel: jest.Mock;
 }>('../../hooks/useEarningsHistoryViewModel');
+const { useAllowancesViewModel } = jest.requireMock<{ useAllowancesViewModel: jest.Mock }>(
+  '../../hooks/useAllowancesViewModel',
+);
 
 const syncPill = { status: 'synced', pendingCount: 0, failedCount: 0 } as const;
 
@@ -37,6 +43,8 @@ function makeOverview(overrides: Partial<EarningsViewModel> = {}): EarningsViewM
       withdrawn: '− LKR 10,000',
       available: 'LKR 15,560',
     },
+    hasHiddenAmounts: false,
+    allowances: null,
     bars: [
       { key: '2026-10-01', label: '1', fraction: 1, accessibilityLabel: '1 Oct' },
       { key: '2026-10-02', label: '2', fraction: 0, accessibilityLabel: '2 Oct' },
@@ -49,9 +57,33 @@ function makeOverview(overrides: Partial<EarningsViewModel> = {}): EarningsViewM
     closePeriodSheet: jest.fn(),
     selectPreset: jest.fn(),
     openHistory: jest.fn(),
+    openAllowances: jest.fn(),
     openSyncCenter: jest.fn(),
     refresh: jest.fn(),
     retry: jest.fn(),
+    ...overrides,
+  };
+}
+
+function makeAllowances(overrides: Partial<AllowancesViewModel> = {}): AllowancesViewModel {
+  return {
+    state: 'ready',
+    items: [
+      {
+        id: 'exp-1',
+        date: 'Today, 7 Dec',
+        amount: 'LKR 1,500',
+        status: { label: 'Given', tone: 'success' },
+        detail: 'Cash · REF-123',
+      },
+    ],
+    syncPill,
+    isRefreshing: false,
+    loadError: null,
+    refresh: jest.fn(),
+    retry: jest.fn(),
+    goBack: jest.fn(),
+    openSyncCenter: jest.fn(),
     ...overrides,
   };
 }
@@ -108,6 +140,29 @@ describe('EarningsScreen', () => {
     expect(viewModel.openHistory).toHaveBeenCalled();
   });
 
+  it('shows the allowances card and the note about hidden rates when there are any', async () => {
+    const viewModel = makeOverview({
+      hasHiddenAmounts: true,
+      allowances: { received: 'LKR 3,000', pending: '1 pending' },
+    });
+    useEarningsViewModel.mockReturnValue(viewModel);
+    await render(<EarningsScreen />);
+
+    expect(screen.getByTestId('earnings-hidden-rates')).toBeTruthy();
+    expect(screen.getByText('LKR 3,000')).toBeTruthy();
+    expect(screen.getByText('1 pending')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('earnings-allowances'));
+    expect(viewModel.openAllowances).toHaveBeenCalled();
+  });
+
+  it('hides both when there is nothing to say', async () => {
+    useEarningsViewModel.mockReturnValue(makeOverview());
+    await render(<EarningsScreen />);
+
+    expect(screen.queryByTestId('earnings-hidden-rates')).toBeNull();
+    expect(screen.queryByTestId('earnings-allowances')).toBeNull();
+  });
+
   it('lets the employee pick a period from the sheet', async () => {
     const viewModel = makeOverview({ isPeriodSheetOpen: true });
     useEarningsViewModel.mockReturnValue(viewModel);
@@ -132,5 +187,23 @@ describe('EarningsHistoryScreen', () => {
     useEarningsHistoryViewModel.mockReturnValue(makeHistory({ rows: [], subtotal: null }));
     await render(<EarningsHistoryScreen />);
     expect(screen.getByText('No earnings in this period yet.')).toBeTruthy();
+  });
+});
+
+describe('AllowancesScreen', () => {
+  it('lists each day’s allowance with its status', async () => {
+    useAllowancesViewModel.mockReturnValue(makeAllowances());
+    await render(<AllowancesScreen />);
+
+    expect(screen.getByText('Daily allowances')).toBeTruthy();
+    expect(screen.getByText('LKR 1,500')).toBeTruthy();
+    expect(screen.getByText('Given')).toBeTruthy();
+    expect(screen.getByText('Cash · REF-123')).toBeTruthy();
+  });
+
+  it('explains an empty list', async () => {
+    useAllowancesViewModel.mockReturnValue(makeAllowances({ items: [] }));
+    await render(<AllowancesScreen />);
+    expect(screen.getByText('No allowances yet')).toBeTruthy();
   });
 });

@@ -1,3 +1,5 @@
+import { resolveMediaUrl } from '@/shared/api/mediaUrl';
+
 import type { Profile } from '../types';
 
 import type { ProfileDto } from './dto';
@@ -13,7 +15,7 @@ export function toProfile(dto: ProfileDto): Profile {
     employeeId: textOrNull(dto.userId),
     name: textOrNull(dto.name),
     phone: textOrNull(dto.phone),
-    imageUrl: textOrNull(dto.imageUrl),
+    imageUrl: resolveMediaUrl(dto.imageUrl),
     age: dto.age ?? null,
     gender: textOrNull(dto.gender),
   };

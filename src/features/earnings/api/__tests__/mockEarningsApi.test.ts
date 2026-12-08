@@ -1,4 +1,4 @@
-import { salaryResponseSchema } from '../../data/dto';
+import { expensesResponseSchema, salaryResponseSchema } from '../../data/dto';
 import { mockEarningsApi } from '../mockEarningsApi';
 
 jest.mock('@/features/auth', () => ({
@@ -25,5 +25,20 @@ describe('mockEarningsApi', () => {
     );
     expect(salarySummary.totalEarned).toBeGreaterThan(20000);
     expect(payload.acceptedAssignments.length).toBeGreaterThan(0);
+  });
+
+  it('lists one row per reviewed item and the allowance totals', async () => {
+    const payload = salaryResponseSchema.parse(await mockEarningsApi.getSalary());
+    expect(payload.expenseSummary?.totalGiven).toBeGreaterThan(0);
+    expect(payload.expenseSummary?.pendingCount).toBeGreaterThan(0);
+    expect(payload.dailyExpenses?.length).toBeGreaterThan(0);
+  });
+
+  it('serves the allowances newest first', async () => {
+    const payload = expensesResponseSchema.parse(await mockEarningsApi.getExpenses());
+    const dates = payload.expenses.map(
+      (expense) => (expense as { expenseDate: string }).expenseDate,
+    );
+    expect(dates).toEqual([...dates].sort().reverse());
   });
 });

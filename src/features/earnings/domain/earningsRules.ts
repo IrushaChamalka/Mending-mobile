@@ -50,8 +50,9 @@ export function isInPeriod(date: CalendarDate, period: EarningsPeriod): boolean 
 }
 
 /**
- * Submitted work waiting for review, valued at reported pieces × rate. The salary endpoint lists
- * reviewed work only, so pending earnings come from the task list (API_CONTRACT §11.2).
+ * Submitted work waiting for review, valued as the backend values it (submitted pieces × rate, or
+ * null when the admin hides prices). The salary endpoint lists reviewed work only, so pending
+ * earnings come from the task list (API_CONTRACT §11.2).
  */
 export function toPendingRows(tasks: readonly Task[]): EarningsHistoryRow[] {
   return tasks
@@ -61,15 +62,20 @@ export function toPendingRows(tasks: readonly Task[]): EarningsHistoryRow[] {
       date: task.dueDate,
       orderNumber: task.orderNumber ?? 'Order',
       serviceName: task.serviceName,
-      items: task.latestSubmission?.completedQuantity ?? task.target.achieved,
-      amount: task.payout.completed,
+      items: task.latestSubmission?.quantity ?? 0,
+      amount: task.payout.accepted,
       status: 'pending' as const,
     }));
 }
 
+/** Σ of the known amounts; hidden (null) amounts count as nothing. */
+function sumAmounts(amounts: readonly (number | null)[]): number {
+  return roundToCents(amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0));
+}
+
 export function toApprovedRows(approved: readonly ApprovedEarning[]): EarningsHistoryRow[] {
   return approved.map((item) => ({
-    id: item.assignmentId,
+    id: item.id,
     date: item.date,
     orderNumber: item.orderNumber,
     serviceName: item.serviceName,
@@ -95,10 +101,12 @@ export interface PeriodSummary {
   estimated: number;
   approved: number;
   pending: number;
-  /** Pieces reported (reviewed and pending work). */
+  /** Pieces submitted (reviewed and pending work). */
   items: number;
   /** Pieces the supervisor accepted. */
   acceptedItems: number;
+  /** Some work in the period has its price hidden by the admin, so the amounts leave it out. */
+  hasHiddenAmounts: boolean;
 }
 
 export function summarizePeriod(
@@ -108,16 +116,19 @@ export function summarizePeriod(
 ): PeriodSummary {
   const approvedInPeriod = approved.filter((item) => isInPeriod(item.date, period));
   const pendingInPeriod = toPendingRows(tasks).filter((row) => isInPeriod(row.date, period));
-  const approvedAmount = roundToCents(approvedInPeriod.reduce((sum, item) => sum + item.amount, 0));
-  const pendingAmount = roundToCents(pendingInPeriod.reduce((sum, row) => sum + row.amount, 0));
+  const approvedAmount = sumAmounts(approvedInPeriod.map((item) => item.amount));
+  const pendingAmount = sumAmounts(pendingInPeriod.map((row) => row.amount));
   return {
     estimated: roundToCents(approvedAmount + pendingAmount),
     approved: approvedAmount,
     pending: pendingAmount,
     items:
-      approvedInPeriod.reduce((sum, item) => sum + item.completedQuantity, 0) +
+      approvedInPeriod.reduce((sum, item) => sum + item.acceptedQuantity, 0) +
       pendingInPeriod.reduce((sum, row) => sum + row.items, 0),
     acceptedItems: approvedInPeriod.reduce((sum, item) => sum + item.acceptedQuantity, 0),
+    hasHiddenAmounts:
+      approvedInPeriod.some((item) => item.amount === null) ||
+      pendingInPeriod.some((row) => row.amount === null),
   };
 }
 
@@ -134,7 +145,7 @@ export function approvedByDay(
   const totals = new Map<CalendarDate, number>();
   for (const item of approved) {
     if (isInPeriod(item.date, period)) {
-      totals.set(item.date, (totals.get(item.date) ?? 0) + item.amount);
+      totals.set(item.date, (totals.get(item.date) ?? 0) + (item.amount ?? 0));
     }
   }
   return eachCalendarDate(period.start, period.end).map((date) => ({
@@ -160,12 +171,13 @@ export function matchesHistoryFilter(row: EarningsHistoryRow, filter: HistoryFil
 
 export interface HistoryTotals {
   items: number;
+  /** Σ of the shown amounts; hidden ones are left out. */
   amount: number;
 }
 
 export function totalHistoryRows(rows: readonly EarningsHistoryRow[]): HistoryTotals {
   return {
     items: rows.reduce((sum, row) => sum + row.items, 0),
-    amount: roundToCents(rows.reduce((sum, row) => sum + row.amount, 0)),
+    amount: sumAmounts(rows.map((row) => row.amount)),
   };
 }

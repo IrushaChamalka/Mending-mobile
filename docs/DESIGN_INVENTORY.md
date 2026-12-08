@@ -54,7 +54,7 @@ Five tabs, as on every E screen: Home (`home`), Tasks (`list-checks`), Earnings 
 - **E 4.1 Earnings:** Already withdrawn and Available are all time (so Available matches Home and Withdraw), while Estimated and Approved follow the period. "Change" offers four presets in a bottom sheet instead of a calendar.
 - **E 4.2 Earnings history:** "Subtotal" fits its column instead of being clipped.
 - **E 6.1 Profile:** no Team or Supervisor rows (Gap 20); the employee ID is the backend's `userId` (for example `user00006`), not "EMP-0021". The app version shows under Sign out.
-- **Logo:** the brand tile still uses a Feather placeholder until the StitchFlow mark is exported (Part 2 §10).
+- **Logo:** the brand tile shows the company logo supplied on 2026-11-03 (blue "SB" mark, without its "ESTD 2011" line) instead of the designed teal needle mark. It is 28 dp tall in the 36 dp tile (§10).
 
 - **E 1.4–1.6 Forgot password:** mock only. With an empty new password the meter shows "Use at least 6 characters." in grey so the layout does not jump. Strength levels are Weak / Fair / Strong / Very strong (3 of 4 segments = "Strong password", as drawn). OTP boxes are 58 dp tall against about 60 in the PNG.
 - **E 5.1 Request withdrawal:** the bank tile is blue-50 with a blue-600 icon; the PNG's sky-100 / sky-700 are not in the theme. A "View withdrawal history" link sits under the info banner (the designs only reach E 5.5 after sending a request).
@@ -292,7 +292,7 @@ Spacing scale in steps of 4: `xxs` 2, `xs` 4, `sm` 8, `md` 12, `lg` 16, `xl` 20,
 - **KPI tile:** 110 × 68 outlined (Home); 82 × 48 tinted (details); summary tile 156 × 59 tinted (review).
 - **Success mark:** 84 ring green-100, 56 disc green-600, 32 white check.
 - **Photo placeholder:** 350 × 250 (aspect 1.4), radius 16, slate-200 fill, 44 px image icon and filename in slate-500; thumbnail 52, radius 10.
-- **Logo tile:** 36 × 36 white, radius 10, mark about 22 px in teal-700.
+- **Logo tile:** 36 × 36 white, radius 10, mark about 22 px in teal-700 (built: the supplied company logo, 28 dp tall, §10).
 - **Alert box:** minimum 44 high (one line; two lines are 58), 12 padding, radius 10, red-50 fill, 1 px red-200 border, 20 px icon centred, 10 from icon to text, text 13/16 500.
 - **Banner:** radius 12, 1 px border, 16 px padding, 20 px icon, body 12/500 (title 13/600 when present).
 
@@ -375,8 +375,19 @@ Nothing may be cropped out of the screenshots; the mark in `Header.png` is a 22 
 1. **StitchFlow logo mark** (needle and thread), **SVG** preferred (`expo-image` renders SVG); otherwise PNG at 44, 88 and 132 px. It sits at about 22 px inside the 36 px white tile with radius 10.
 2. **App icon:** 1024 × 1024 PNG, opaque, teal-700 background with the white tile and mark.
 3. **Android adaptive icon:** 1024 × 1024 foreground with the mark inside the safe zone, a solid background colour (teal-700 or white), and a monochrome version.
-4. **Splash:** the mark or tile as a PNG with a background colour (white, or teal-700 for continuity with the login header). The scaffold uses the Expo template's placeholder until these arrive.
+4. **Splash:** the mark or tile as a PNG with a background colour (white, or teal-700 for continuity with the login header).
 5. **Inter TTFs** are downloaded in phase 4 from the Inter release, not exported from Figma.
+
+**Built (2026-11-03):** items 1–4 use the company logo the team supplied as a transparent PNG instead of the Figma needle mark. The "ESTD 2011" line under it is removed. Its pixels are unchanged apart from scaling; the files in `assets/` are:
+
+| File                                             | Size               | Use                                                                                                                      |
+| ------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `logo-mark.png`, `@2x`, `@3x`                    | 21 × 28 at @1x     | login logo tile (`AuthHeader`), 28 dp tall                                                                               |
+| `icon.png`                                       | 1024, opaque white | iOS and store icon; mark 70 % of the height                                                                              |
+| `android-icon-foreground.png`, `-monochrome.png` | 1024, transparent  | adaptive icon on `#FFFFFF`; the mark stays within 28 dp of the centre of the 108 dp canvas, inside the 33 dp safe zone   |
+| `splash-icon.png`                                | 1024, transparent  | splash at `imageWidth` 200 on white; the mark stays inside an 80 dp radius, so Android 12+'s 96 dp circle never clips it |
+
+Ask for the logo as SVG or a 1024 px+ master if it needs to be sharper or recoloured.
 
 The wordmark is live text (Inter 18/700) and the flag is the 🇱🇰 emoji; neither needs an asset. There are no illustrations: the success mark is three shapes plus an icon.
 
@@ -388,7 +399,7 @@ The wordmark is live text (Inter 18/700) and the flag is the 🇱🇰 emoji; nei
 - Inline field errors (proposal in §9), empty, error and loading screens, confirm dialog, toasts (proposal: white card, radius 12, 1 px border, 20 px tone icon, text 13/500, bottom-inset 16).
 - The live camera viewfinder, shutter, and permission screens.
 - Keyboard-open layouts; 360 dp phones and long-text overflow.
-- App icon and splash.
+- App icon and splash (built from the supplied company logo, §10).
 - Dark mode: the file has no dark screens; nothing to ignore.
 
 ---

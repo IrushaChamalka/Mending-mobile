@@ -33,7 +33,7 @@ export const mockSubmissionApi: SubmissionApi = {
     await mockDelay();
     throwIfAborted(options.signal, endpoints.submission.submitWork(taskId));
     return recordMockSubmission(taskId, {
-      completedQuantity: body.completedQuantity,
+      items: body.items ?? [],
       acceptedQuantity: body.acceptedQuantity ?? null,
       note: body.workerNotes ?? null,
     });

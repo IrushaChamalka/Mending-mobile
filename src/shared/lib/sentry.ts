@@ -14,7 +14,9 @@ export type AppBreadcrumb =
   | 'upload_failure'
   | 'withdrawal_requested'
   | 'password_changed'
-  | 'password_reset';
+  | 'password_reset'
+  | 'password_change_required'
+  | 'password_initialized';
 
 export type BreadcrumbLevel = 'debug' | 'info' | 'warning' | 'error';
 

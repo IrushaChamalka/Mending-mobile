@@ -4,10 +4,12 @@ import {
   applyPendingAccepts,
   canAcceptTask,
   canSubmitTask,
+  canSubmitTaskOn,
   getProgressCounts,
-  getTargetProgress,
+  isBeforeTaskDay,
   isOverdue,
   submitLocally,
+  type ConfirmedSubmission,
 } from '../taskRules';
 
 import { makeTask } from '../../__fixtures__/taskFixtures';
@@ -27,6 +29,27 @@ describe('canAcceptTask and canSubmitTask', () => {
   });
 });
 
+describe('isBeforeTaskDay and canSubmitTaskOn', () => {
+  const today = '2026-10-22';
+
+  it('holds a submission until the task’s day, as the backend does', () => {
+    const tomorrow = makeTask({ status: 'ACCEPTED', dueDate: '2026-10-23' });
+    expect(isBeforeTaskDay(tomorrow, today)).toBe(true);
+    expect(canSubmitTaskOn(tomorrow, today)).toBe(false);
+  });
+
+  it('allows today’s and earlier days’ accepted work', () => {
+    expect(canSubmitTaskOn(makeTask({ status: 'ACCEPTED', dueDate: today }), today)).toBe(true);
+    expect(canSubmitTaskOn(makeTask({ status: 'ACCEPTED', dueDate: '2026-10-20' }), today)).toBe(
+      true,
+    );
+  });
+
+  it('still needs a submittable status', () => {
+    expect(canSubmitTaskOn(makeTask({ status: 'SUBMITTED', dueDate: today }), today)).toBe(false);
+  });
+});
+
 describe('isOverdue', () => {
   const today = '2026-10-22';
 
@@ -41,32 +64,6 @@ describe('isOverdue', () => {
   it('does not flag submitted or reviewed work', () => {
     expect(isOverdue(makeTask({ status: 'SUBMITTED', dueDate: '2026-10-01' }), today)).toBe(false);
     expect(isOverdue(makeTask({ status: 'REVIEWED', dueDate: '2026-10-01' }), today)).toBe(false);
-  });
-});
-
-describe('getTargetProgress', () => {
-  it('reports the share done', () => {
-    expect(getTargetProgress({ value: 150, unit: 'pcs', achieved: 60 })).toEqual({
-      achieved: 60,
-      total: 150,
-      fraction: 0.4,
-      isComplete: false,
-    });
-  });
-
-  it('caps the bar at 100% when the target is exceeded', () => {
-    expect(getTargetProgress({ value: 150, unit: 'pcs', achieved: 160 })).toMatchObject({
-      fraction: 1,
-      isComplete: true,
-    });
-  });
-
-  it('has no fraction when no target was set', () => {
-    expect(getTargetProgress({ value: 0, unit: 'pcs', achieved: 12 })).toMatchObject({
-      total: 0,
-      fraction: null,
-      isComplete: false,
-    });
   });
 });
 
@@ -96,9 +93,16 @@ describe('acceptLocally and applyPendingAccepts', () => {
 });
 
 describe('submitLocally', () => {
-  const confirmed = {
-    completedQuantity: 120,
-    acceptedQuantity: 118,
+  const confirmed: ConfirmedSubmission = {
+    quantity: 120,
+    items: [
+      {
+        orderLineId: 'line-1',
+        serviceName: 'Mending',
+        garmentDescription: 'Denim jacket',
+        quantity: 120,
+      },
+    ],
     note: 'Two collars re-stitched.',
     photoUrl: 'https://bucket.s3/photo.jpg',
     submittedAt: '2026-10-22T09:00:00.000Z',
@@ -108,53 +112,92 @@ describe('submitLocally', () => {
     const task = submitLocally(makeTask({ status: 'ACCEPTED' }), confirmed);
 
     expect(task.status).toBe('SUBMITTED');
-    expect(task.target.achieved).toBe(120);
     expect(task.latestSubmission).toEqual({
       photoUrl: confirmed.photoUrl,
       note: confirmed.note,
       submittedAt: confirmed.submittedAt,
-      completedQuantity: 120,
-      acceptedQuantity: 118,
+      quantity: 120,
     });
+    expect(task.workItems).toEqual([
+      {
+        id: 'task-1-submitted-0',
+        serviceName: 'Mending',
+        garmentDescription: 'Denim jacket',
+        quantity: 120,
+        amount: 2160,
+      },
+    ]);
+    expect(task.payout.accepted).toBe(2160);
   });
 
-  it('keeps what the server keeps when optional fields were left empty (API_CONTRACT Gap 18)', () => {
+  it('leaves the value unknown when a line’s rate is hidden', () => {
+    const task = submitLocally(
+      makeTask({
+        status: 'ACCEPTED',
+        payout: { unitRate: null, accepted: null },
+        workLines: [
+          {
+            orderLineId: 'line-1',
+            serviceId: 'service-mending',
+            serviceName: 'Mending',
+            garmentDescription: 'Denim jacket',
+            unitRate: null,
+          },
+        ],
+      }),
+      confirmed,
+    );
+    expect(task.workItems[0]?.amount).toBeNull();
+    expect(task.payout.accepted).toBeNull();
+  });
+
+  it('values a sample job at its flat rate once any piece is done', () => {
+    const sample = makeTask({
+      type: 'SAMPLE',
+      status: 'ACCEPTED',
+      payout: { unitRate: 1500, accepted: 0 },
+      workLines: [],
+    });
+    expect(submitLocally(sample, { ...confirmed, items: [], quantity: 6 }).payout.accepted).toBe(
+      1500,
+    );
+  });
+
+  it('keeps what the server keeps when the note was left empty (API_CONTRACT Gap 18)', () => {
     const task = submitLocally(
       makeTask({ status: 'ACCEPTED', instructions: 'Check the cuffs first.' }),
-      { ...confirmed, acceptedQuantity: null, note: null },
+      { ...confirmed, note: null },
     );
 
     // The backend keeps the stored note, which before a submission is the assigner's.
     expect(task.latestSubmission?.note).toBe('Check the cuffs first.');
-    expect(task.latestSubmission?.acceptedQuantity).toBe(0);
     expect(task.instructions).toBeNull();
   });
 });
 
 describe('getProgressCounts', () => {
-  it('shows only reported pieces until the work is reviewed', () => {
+  it('shows the submitted pieces until the work is reviewed', () => {
     const task = makeTask({
       status: 'SUBMITTED',
       latestSubmission: {
         photoUrl: null,
         note: null,
         submittedAt: '2026-10-22T10:00:00.000Z',
-        completedQuantity: 58,
-        acceptedQuantity: 0,
+        quantity: 58,
       },
     });
-    expect(getProgressCounts(task)).toEqual({ done: 58, accepted: null, rejected: null });
+    expect(getProgressCounts(task)).toEqual({ done: 58, accepted: null });
   });
 
-  it('counts what review left out as rejected', () => {
+  it('shows only the approved count once reviewed, because review replaces the submitted one', () => {
     const task = makeTask({
       status: 'REVIEWED',
-      review: { reviewedAt: null, notes: null, completedQuantity: 58, acceptedQuantity: 52 },
+      review: { reviewedAt: null, notes: null, acceptedQuantity: 52 },
     });
-    expect(getProgressCounts(task)).toEqual({ done: 58, accepted: 52, rejected: 6 });
+    expect(getProgressCounts(task)).toEqual({ done: null, accepted: 52 });
   });
 
-  it('is zero before anything is reported', () => {
-    expect(getProgressCounts(makeTask())).toEqual({ done: 0, accepted: null, rejected: null });
+  it('is zero before anything is submitted', () => {
+    expect(getProgressCounts(makeTask())).toEqual({ done: 0, accepted: null });
   });
 });

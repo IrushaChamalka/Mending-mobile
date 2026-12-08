@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import type { JSX, ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -5,8 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, sizes, spacing } from '@/shared/theme';
 
 import { AppText } from './AppText';
-import { Icon } from './Icon';
 import { IconButton } from './IconButton';
+
+const LOGO_MARK = require<number>('../../../assets/logo-mark.png');
 
 export interface AuthHeaderProps {
   title: string;
@@ -28,8 +30,7 @@ export function AuthHeader({
       {brand ? (
         <View style={styles.brandRow}>
           <View style={styles.logoTile}>
-            {/* TODO: replace with the exported StitchFlow mark (assets/logo-mark.svg) when available. */}
-            <Icon name="edit-3" size="md" color="primary" />
+            <Image source={LOGO_MARK} style={styles.logoMark} contentFit="contain" />
           </View>
           <AppText variant="value" color="primaryText" style={styles.wordmark}>
             StitchFlow
@@ -86,6 +87,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  logoMark: { height: sizes.logoMark, aspectRatio: sizes.logoMarkAspectRatio },
   wordmark: { marginLeft: spacing.md },
   back: { marginBottom: spacing.sm },
   subtitle: { marginTop: spacing.sm },

@@ -2,7 +2,7 @@ import type { CalendarDate } from '@/shared/utils/date';
 
 /** Money the employee has earned and been paid, all time (GET /employee/salary). */
 export interface SalarySummary {
-  /** Approved earnings: Σ accepted pieces × rate of reviewed work. */
+  /** Approved earnings: Σ accepted pieces × rate of reviewed work, hidden rates included. */
   totalEarned: number;
   /** Payouts an admin has recorded. */
   totalPaid: number;
@@ -12,18 +12,22 @@ export interface SalarySummary {
   currency: string;
 }
 
-/** Reviewed work and what it earned. */
+/** Reviewed work and what it earned: one row per assignment, or per item of a multi-service one. */
 export interface ApprovedEarning {
+  /** Unique per row: the assignment item id, or the assignment id. */
+  id: string;
   assignmentId: string;
   orderNumber: string;
   serviceName: string | null;
   date: CalendarDate;
   acceptedQuantity: number;
-  completedQuantity: number;
-  amount: number;
+  /** Null when the admin hides prices for this work. */
+  amount: number | null;
 }
 
 export type PaymentMethod = 'BANK_TRANSFER' | 'CASH' | 'CHEQUE' | 'ONLINE_CARD' | 'OTHER';
+
+export type SalaryPaymentType = 'PARTIAL' | 'MONTHLY_SETTLEMENT' | 'ADJUSTMENT' | 'OTHER';
 
 /** A payout an admin recorded. */
 export interface SalaryPayment {
@@ -31,16 +35,47 @@ export interface SalaryPayment {
   paymentNumber: string;
   amount: number;
   method: PaymentMethod;
+  type: SalaryPaymentType;
+  /** The month it settles, "YYYY-MM". */
+  salaryMonth: string | null;
   /** Backend timestamp. */
   paidAt: string;
   referenceNumber: string | null;
   notes: string | null;
 }
 
+/** Daily allowances, all time (salary `expenseSummary`). */
+export interface AllowanceSummary {
+  /** LKR handed over. */
+  totalGiven: number;
+  /** Allowances not handed over yet. */
+  pendingCount: number;
+}
+
 export interface Salary {
   summary: SalarySummary;
   approved: ApprovedEarning[];
   payments: SalaryPayment[];
+  /** Null when the backend predates daily allowances. */
+  allowances: AllowanceSummary | null;
+}
+
+export type AllowanceStatus = 'PENDING' | 'GIVEN' | 'CANCELLED';
+
+/** A day's allowance (GET /employee/expenses). */
+export interface Allowance {
+  id: string;
+  /** "EXP-20261207-001". */
+  number: string;
+  date: CalendarDate;
+  amount: number;
+  currency: string;
+  status: AllowanceStatus;
+  method: PaymentMethod | null;
+  /** Backend timestamp. */
+  givenAt: string | null;
+  referenceNumber: string | null;
+  notes: string | null;
 }
 
 /** A period of days the earnings screens cover, both ends included. */
@@ -57,9 +92,10 @@ export interface EarningsHistoryRow {
   date: CalendarDate;
   orderNumber: string;
   serviceName: string | null;
-  /** Accepted pieces once approved, reported pieces while pending. */
+  /** Accepted pieces once approved, submitted pieces while pending. */
   items: number;
-  amount: number;
+  /** Null when the admin hides prices for this work. */
+  amount: number | null;
   status: 'approved' | 'pending';
 }
 

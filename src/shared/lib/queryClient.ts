@@ -18,7 +18,9 @@ const CACHE_KEY = 'tanstack-query';
 const SAVE_THROTTLE_MS = 1000;
 
 /** Bump when a persisted DTO or model shape changes, so caches from older versions are discarded. */
-const CACHE_SCHEMA_VERSION = 2; // 2: employee designs (Task garment/payout, profile age/gender, salary).
+// 2: employee designs (Task garment/payout, profile age/gender, salary).
+// 3: backend 38cf43c (Task without target, with work lines/items/allowance; nullable earnings).
+const CACHE_SCHEMA_VERSION = 3;
 
 /** How long the last known server data stays usable offline. */
 export const QUERY_CACHE_MAX_AGE = 7 * DAY;

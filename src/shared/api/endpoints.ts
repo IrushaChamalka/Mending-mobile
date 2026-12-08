@@ -1,6 +1,6 @@
 /**
  * Every backend path the app calls, matching docs/API_CONTRACT.md (backend branch
- * feature/tecnyne-10-14-2026-TEC9-91). Add new paths here, never inline in feature code.
+ * feature/tecnyne-10-14-2026-TEC9-91 at 38cf43c). Add new paths here, never inline in feature code.
  *
  * `proposed` paths do not exist on the backend yet (API_CONTRACT §9). Only the mock apis answer them,
  * and the screens that use them are hidden by `shared/config/features` against the real backend.
@@ -14,6 +14,10 @@ function dailyAssignment(assignmentId: string): string {
 export const endpoints = {
   auth: {
     mobileLogin: `${API}/auth/mobile/login`,
+    /** Replaces the admin-issued temporary password when login says `mustChangePassword`. */
+    firstTimePassword: `${API}/auth/first-time-password`,
+    /** Signed-in password change; asks for the current password. */
+    changePassword: `${API}/auth/change-password`,
   },
   profile: {
     employee: `${API}/employee/profile`,
@@ -29,6 +33,8 @@ export const endpoints = {
   },
   earnings: {
     salary: `${API}/employee/salary`,
+    /** Daily allowances (EMPLOYEE only). */
+    expenses: `${API}/employee/expenses`,
   },
   proposed: {
     passwordResetRequest: `${API}/auth/mobile/password-reset/request`,

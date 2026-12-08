@@ -66,6 +66,8 @@ export function makeSalaryPayment(overrides: Partial<SalaryPayment> = {}): Salar
     paymentNumber: 'SAL-2026-0027',
     amount: 6000,
     method: 'BANK_TRANSFER',
+    type: 'PARTIAL',
+    salaryMonth: '2026-09',
     paidAt: '2026-09-28T09:30:00.000Z',
     referenceNumber: 'BOC-TRX-88213',
     notes: null,
@@ -93,6 +95,7 @@ export function makeSalary(overrides: Partial<Salary> = {}): Salary {
         paidAt: '2026-09-15T09:30:00.000Z',
       }),
     ],
+    allowances: null,
     ...overrides,
   };
 }

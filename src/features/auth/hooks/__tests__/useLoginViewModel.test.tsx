@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, renderHook, screen } from '@testing-library/react-native';
+import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import type { JSX, ReactNode } from 'react';
 
@@ -151,5 +151,20 @@ describe('useLoginViewModel', () => {
       phone: '+9876543210',
       password: 'secret1',
     });
+  });
+
+  it('opens the set-password step when the account still has its temporary password', async () => {
+    jest.mocked(signIn).mockResolvedValue({ status: 'mustChangePassword' });
+    await render(<SignInSheet />, { wrapper: makeWrapper() });
+
+    await fireEvent.changeText(screen.getByTestId('login-phone'), '71 234 5674');
+    await fireEvent.changeText(screen.getByTestId('login-password'), 'temp123');
+    await fireEvent.press(screen.getByTestId('login-submit'));
+
+    await waitFor(() => {
+      expect(router.push).toHaveBeenCalledWith('/set-password');
+    });
+    // The form forgets the temporary password; the session service holds it for the next step.
+    expect(screen.getByTestId('login-password').props.value).toBe('');
   });
 });

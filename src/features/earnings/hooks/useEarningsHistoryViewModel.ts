@@ -25,6 +25,9 @@ import type { PeriodPreset } from '../types';
 import type { EarningsState } from './useEarningsViewModel';
 import { useSalaryQuery } from './useSalaryQuery';
 
+/** Shown in place of an amount the admin hides. */
+const HIDDEN_AMOUNT = '—';
+
 export interface EarningsHistoryItem {
   id: string;
   date: string;
@@ -105,12 +108,19 @@ export function useEarningsHistoryViewModel(periodParam?: string): EarningsHisto
       orderNumber: shortOrderNumber(row.orderNumber),
       serviceName: row.serviceName ?? '',
       items: formatCount(row.items),
-      amount: formatAmount(row.amount),
+      // The admin hid the price of this work (`showPriceOnMobile: false`).
+      amount: row.amount === null ? HIDDEN_AMOUNT : formatAmount(row.amount),
       status: row.status,
     })),
     subtotal:
       rows.length > 0
-        ? { items: formatCount(totals.items), amount: formatAmount(totals.amount) }
+        ? {
+            items: formatCount(totals.items),
+            // Every amount hidden: a 0 subtotal would be wrong, not just incomplete.
+            amount: rows.every((row) => row.amount === null)
+              ? HIDDEN_AMOUNT
+              : formatAmount(totals.amount),
+          }
         : null,
     emptyMessage: emptyMessageFor(selectedFilter),
     syncPill,

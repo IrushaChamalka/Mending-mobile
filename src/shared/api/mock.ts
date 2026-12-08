@@ -19,6 +19,7 @@ export function mockDelay(ms?: number): Promise<void> {
 export interface MockErrorOptions {
   useServerMessage?: boolean;
   fieldErrorMap?: FieldErrorMap;
+  credentialErrorMap?: FieldErrorMap;
 }
 
 /** The ApiError the real client would build for this backend error envelope. */

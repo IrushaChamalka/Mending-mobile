@@ -3,14 +3,15 @@
  * plus the design's sample number. Any password of 6 or more characters signs in an active account.
  * The real seed password is deliberately not copied here.
  *
- * | Type after +94       | Account                           | Result            |
- * | -------------------- | --------------------------------- | ----------------- |
- * | 77 123 4567          | Kasun Fernando, user00006         | signs in          |
- * | 71 234 5671          | Kamal Perera, user00003           | signs in          |
- * | 71 234 5672          | Nimal Silva, user00004            | signs in          |
- * | 71 234 5673          | Sunethra Bandara, user00005       | inactive account  |
- * | +9876543210 (with +) | Jane Smith, user00001, SUPERVISOR | employees only    |
- * | anything else        | -                                 | incorrect details |
+ * | Type after +94       | Account                           | Result                         |
+ * | -------------------- | --------------------------------- | ------------------------------ |
+ * | 77 123 4567          | Kasun Fernando, user00006         | signs in                       |
+ * | 71 234 5671          | Kamal Perera, user00003           | signs in                       |
+ * | 71 234 5672          | Nimal Silva, user00004            | signs in                       |
+ * | 71 234 5673          | Sunethra Bandara, user00005       | inactive account               |
+ * | 71 234 5674          | Ruwan Jayasinghe, user00007       | must set a password first      |
+ * | +9876543210 (with +) | Jane Smith, user00001, SUPERVISOR | employees only                 |
+ * | anything else        | -                                 | incorrect details              |
  *
  * The supervisor gets a token like the backend would give; the app itself refuses it (authRepository).
  */
@@ -20,7 +21,10 @@ import { COUNTRY_DIAL_CODE } from '@/shared/config/locale';
 import { encodeBase64Url } from '@/shared/utils/base64';
 
 import {
+  firstTimePasswordCredentialErrorMap,
+  firstTimePasswordFieldErrorMap,
   loginFieldErrorMap,
+  type FirstTimePasswordRequestDto,
   type LoginUserDto,
   type MobileLoginRequestDto,
   type MobileLoginResponseDto,
@@ -36,6 +40,8 @@ export interface MockAccount {
   phone: string;
   role: UserRole;
   isActive: boolean;
+  /** Still on the temporary password an admin issued. */
+  mustChangePassword?: boolean;
 }
 
 const MOCK_ADMIN_ID = '3c1e6f0a-9b2d-4e57-8a61-0f4d2c7b9e13';
@@ -76,6 +82,15 @@ const MOCK_ACCOUNTS: readonly MockAccount[] = [
     isActive: false,
   },
   {
+    id: '9d5e2f40-6b7c-4d8e-bf90-0a1b2c3d4e55',
+    userId: 'user00007',
+    name: 'Ruwan Jayasinghe',
+    phone: '+94712345674',
+    role: 'EMPLOYEE',
+    isActive: true,
+    mustChangePassword: true,
+  },
+  {
     id: '5f1a8b0c-2d3e-4f4a-9b5c-6d7e8f9a0b11',
     userId: 'user00001',
     name: 'Jane Smith',
@@ -92,6 +107,20 @@ export function getMockAccount(userId: string): MockAccount | undefined {
 
 const LOGIN_REQUEST = { method: 'POST', url: endpoints.auth.mobileLogin };
 const LOGIN_ERROR_OPTIONS = { useServerMessage: true, fieldErrorMap: loginFieldErrorMap };
+const FIRST_PASSWORD_REQUEST = { method: 'POST', url: endpoints.auth.firstTimePassword };
+const FIRST_PASSWORD_ERROR_OPTIONS = {
+  useServerMessage: true,
+  fieldErrorMap: firstTimePasswordFieldErrorMap,
+  credentialErrorMap: firstTimePasswordCredentialErrorMap,
+};
+const NEW_PASSWORD_MIN_LENGTH = 8;
+
+/** Accounts that replaced their temporary password in this app run (memory only). */
+const initializedAccounts = new Set<string>();
+
+function mustChangePassword(account: MockAccount): boolean {
+  return account.mustChangePassword === true && !initializedAccounts.has(account.id);
+}
 
 /** The phone variants the backend tries for one identifier (AuthService.loginMobile). */
 function phoneVariants(identifier: string): string[] {
@@ -158,7 +187,18 @@ function toUserDto(account: MockAccount): LoginUserDto {
     createdById: MOCK_ADMIN_ID,
     createdAt: MOCK_CREATED_AT,
     updatedAt: MOCK_CREATED_AT,
+    mustChangePassword: mustChangePassword(account),
     userType: 'STAFF',
+  };
+}
+
+function loginResponse(account: MockAccount): MobileLoginResponseDto {
+  return {
+    accessToken: createMockAccessToken(account),
+    tokenType: 'Bearer',
+    expiresIn: '7d',
+    mustChangePassword: mustChangePassword(account),
+    user: toUserDto(account),
   };
 }
 
@@ -190,11 +230,45 @@ export const mockAuthApi: AuthApi = {
         LOGIN_ERROR_OPTIONS,
       );
     }
-    return {
-      accessToken: createMockAccessToken(account),
-      tokenType: 'Bearer',
-      expiresIn: '7d',
-      user: toUserDto(account),
-    };
+    return loginResponse(account);
+  },
+
+  async setFirstPassword(request: FirstTimePasswordRequestDto): Promise<MobileLoginResponseDto> {
+    await mockDelay();
+    if (request.newPassword.length < NEW_PASSWORD_MIN_LENGTH) {
+      throw mockApiError(
+        400,
+        [`New password must be at least ${NEW_PASSWORD_MIN_LENGTH} characters long`],
+        FIRST_PASSWORD_REQUEST,
+        FIRST_PASSWORD_ERROR_OPTIONS,
+      );
+    }
+    const account = findAccount(request.phoneOrUserId);
+    if (!account) {
+      throw mockApiError(
+        401,
+        'Account not found.',
+        FIRST_PASSWORD_REQUEST,
+        FIRST_PASSWORD_ERROR_OPTIONS,
+      );
+    }
+    if (!mustChangePassword(account)) {
+      throw mockApiError(
+        403,
+        'Password has already been initialized. Please use regular login or profile settings to change password.',
+        FIRST_PASSWORD_REQUEST,
+        FIRST_PASSWORD_ERROR_OPTIONS,
+      );
+    }
+    if (request.newPassword === request.temporaryPassword) {
+      throw mockApiError(
+        403,
+        'New password cannot be identical to the temporary password.',
+        FIRST_PASSWORD_REQUEST,
+        FIRST_PASSWORD_ERROR_OPTIONS,
+      );
+    }
+    initializedAccounts.add(account.id);
+    return loginResponse(account);
   },
 };

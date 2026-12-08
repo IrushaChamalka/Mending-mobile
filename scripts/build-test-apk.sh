@@ -5,7 +5,7 @@
 #   scripts/build-test-apk.sh                       # http://3.88.233.218:3000
 #   EXPO_PUBLIC_API_URL=http://<host>:3000 scripts/build-test-apk.sh
 #
-# Needs JDK 17 and an Android SDK (ANDROID_HOME, or android/local.properties). Output:
+# Needs Bun, JDK 17 and an Android SDK (ANDROID_HOME, or android/local.properties). Output:
 # dist/stitchflow-test-<version>.apk
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,14 +23,14 @@ export NODE_ENV=production
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 
 # Apply app.config.ts (including the cleartext permission for an http:// API) to android/.
-npx expo prebuild --platform android --no-install
+bunx expo prebuild --platform android --no-install
 # Expo inlines EXPO_PUBLIC_* while bundling; drop cached transforms made with other values.
 rm -rf node_modules/.cache/metro "${TMPDIR:-/tmp}"/metro-* 2>/dev/null || true
 
 (cd android && ./gradlew assembleRelease \
   -PreactNativeArchitectures="${ARCHITECTURES:-arm64-v8a,armeabi-v7a}")
 
-version=$(node -p "require('./package.json').version")
+version=$(bun -p "require('./package.json').version")
 mkdir -p dist
 cp android/app/build/outputs/apk/release/app-release.apk "dist/stitchflow-test-${version}.apk"
 echo "APK: $(pwd)/dist/stitchflow-test-${version}.apk (API ${EXPO_PUBLIC_API_URL})"

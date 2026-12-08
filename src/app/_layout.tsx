@@ -34,6 +34,7 @@ function RootNavigator(): JSX.Element | null {
         <Stack.Screen name="(auth)/forgot-password" />
         <Stack.Screen name="(auth)/verify-code" />
         <Stack.Screen name="(auth)/new-password" />
+        <Stack.Screen name="(auth)/set-password" />
       </Stack.Protected>
     </Stack>
   );

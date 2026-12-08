@@ -1,6 +1,7 @@
 import type { CalendarDate } from '@/shared/utils/date';
+import { roundToCents } from '@/shared/utils/number';
 
-import type { Task, TaskStatus, TaskTarget } from '../types';
+import type { Task, TaskStatus, TaskWorkItem } from '../types';
 
 const OPEN_STATUSES: readonly TaskStatus[] = ['ASSIGNED', 'ACCEPTED', 'IN_PROGRESS'];
 
@@ -22,54 +23,42 @@ export function canSubmitTask(task: Pick<Task, 'status'>): boolean {
   return task.status === 'ACCEPTED' || task.status === 'IN_PROGRESS';
 }
 
+/**
+ * The task's working day has not started yet. The backend refuses the photo and the submission
+ * before the assignment date (Asia/Colombo), so the app does not offer them.
+ */
+export function isBeforeTaskDay(task: Pick<Task, 'dueDate'>, today: CalendarDate): boolean {
+  return task.dueDate > today;
+}
+
+/** Submittable, and its day has come. */
+export function canSubmitTaskOn(
+  task: Pick<Task, 'status' | 'dueDate'>,
+  today: CalendarDate,
+): boolean {
+  return canSubmitTask(task) && !isBeforeTaskDay(task, today);
+}
+
 /** Open work whose working day has passed, by the device's calendar. */
 export function isOverdue(task: Pick<Task, 'status' | 'dueDate'>, today: CalendarDate): boolean {
   return isTaskOpen(task.status) && task.dueDate < today;
 }
 
 export interface ProgressCounts {
-  /** Pieces the employee reported (completedQuantity). */
-  done: number;
-  /** Pieces the supervisor accepted; null until the work is reviewed. */
+  /** Pieces the employee submitted; null once reviewed (the review overwrites the count). */
+  done: number | null;
+  /** Pieces the supervisor approved; null until the work is reviewed. */
   accepted: number | null;
-  /** Reported pieces the supervisor did not accept; null until the work is reviewed. */
-  rejected: number | null;
 }
 
 /**
- * The "My progress" tiles (E 3.2). The backend tracks reported and accepted pieces only, so the
- * designed Rework tile has no data (API_CONTRACT Gap 21) and Rejected is what review left out.
+ * The "My progress" tiles (E 3.2). The backend keeps one count per task: what was submitted, until
+ * a review replaces it with what was approved (API_CONTRACT Gap 26). So the designed Rejected and
+ * Rework tiles have no data, and Done is not known after review.
  */
 export function getProgressCounts(task: Pick<Task, 'review' | 'latestSubmission'>): ProgressCounts {
-  if (task.review) {
-    const { completedQuantity, acceptedQuantity } = task.review;
-    return {
-      done: completedQuantity,
-      accepted: acceptedQuantity,
-      rejected: Math.max(completedQuantity - acceptedQuantity, 0),
-    };
-  }
-  return { done: task.latestSubmission?.completedQuantity ?? 0, accepted: null, rejected: null };
-}
-
-export interface TargetProgress {
-  achieved: number;
-  total: number;
-  /** 0 to 1, or null when no target was set. */
-  fraction: number | null;
-  isComplete: boolean;
-}
-
-export function getTargetProgress(target: TaskTarget): TargetProgress {
-  if (target.value <= 0) {
-    return { achieved: target.achieved, total: 0, fraction: null, isComplete: false };
-  }
-  return {
-    achieved: target.achieved,
-    total: target.value,
-    fraction: Math.min(Math.max(target.achieved / target.value, 0), 1),
-    isComplete: target.achieved >= target.value,
-  };
+  if (task.review) return { done: null, accepted: task.review.acceptedQuantity };
+  return { done: task.latestSubmission?.quantity ?? 0, accepted: null };
 }
 
 /** The task as it looks right after the user accepts it, before the server confirms. */
@@ -92,15 +81,55 @@ export function applyPendingAccepts(
   });
 }
 
+/** Pieces sent for one of the task's services. */
+export interface ConfirmedWorkItem {
+  /** The work line it was recorded against; null for a service outside the order. */
+  orderLineId: string | null;
+  serviceName: string | null;
+  garmentDescription: string | null;
+  quantity: number;
+}
+
 /** A submission the server has just confirmed, before the list is refetched. */
 export interface ConfirmedSubmission {
-  completedQuantity: number;
-  /** Null when the worker left it empty: the server then keeps the stored value. */
-  acceptedQuantity: number | null;
+  /** Pieces submitted in total. */
+  quantity: number;
+  /** Per service (ORDER tasks); empty when one count was sent. */
+  items: readonly ConfirmedWorkItem[];
   /** Null when the worker left it empty: the server then keeps the stored note (API_CONTRACT Gap 18). */
   note: string | null;
   photoUrl: string;
   submittedAt: string;
+}
+
+/** Pieces × the line's rate, or null when any rate is hidden or unknown. */
+function valueOf(
+  task: Task,
+  submission: ConfirmedSubmission,
+): { items: TaskWorkItem[]; total: number | null } {
+  if (submission.items.length === 0) {
+    const rate = task.payout.unitRate;
+    if (rate === null) return { items: task.workItems, total: null };
+    // A sample job pays its rate once for the job, not per piece (backend findEmployeeTasks).
+    const total =
+      task.type === 'SAMPLE' ? (submission.quantity > 0 ? rate : 0) : submission.quantity * rate;
+    return { items: task.workItems, total: roundToCents(total) };
+  }
+  const items = submission.items.map((item, index): TaskWorkItem => {
+    const rate = task.workLines.find((line) => line.orderLineId === item.orderLineId)?.unitRate;
+    return {
+      id: `${task.id}-submitted-${index}`,
+      serviceName: item.serviceName,
+      garmentDescription: item.garmentDescription,
+      quantity: item.quantity,
+      amount: rate === undefined || rate === null ? null : roundToCents(item.quantity * rate),
+    };
+  });
+  const amounts = items.map((item) => item.amount);
+  const total = amounts.every((amount): amount is number => amount !== null)
+    ? roundToCents(amounts.reduce((sum, amount) => sum + amount, 0))
+    : null;
+  return { items, total };
 }
 
 /**
@@ -110,17 +139,18 @@ export interface ConfirmedSubmission {
  */
 export function submitLocally(task: Task, submission: ConfirmedSubmission): Task {
   const previous = task.latestSubmission;
+  const value = valueOf(task, submission);
   return {
     ...task,
     status: 'SUBMITTED',
-    target: { ...task.target, achieved: submission.completedQuantity },
     latestSubmission: {
       photoUrl: submission.photoUrl,
       note: submission.note ?? previous?.note ?? task.instructions,
       submittedAt: submission.submittedAt,
-      completedQuantity: submission.completedQuantity,
-      acceptedQuantity: submission.acceptedQuantity ?? previous?.acceptedQuantity ?? 0,
+      quantity: submission.quantity,
     },
     instructions: null,
+    payout: { ...task.payout, accepted: value.total },
+    workItems: value.items,
   };
 }

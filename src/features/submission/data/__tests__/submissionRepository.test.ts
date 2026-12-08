@@ -41,30 +41,46 @@ describe('submissionRepository', () => {
     );
   });
 
-  it('sends only the fields the worker filled in', async () => {
+  it('sends one count, and only the fields the worker filled in', async () => {
     submitWork.mockResolvedValue({ id: TASK_ID, status: 'SUBMITTED' });
 
     await submissionRepository.submitWork(TASK_ID, {
-      completedQuantity: 120,
-      acceptedQuantity: null,
+      items: [],
+      quantity: 12,
       note: null,
       photoUrl: 'https://bucket.s3/photo.jpg',
     });
 
-    // The backend keeps the stored value of an omitted field and rejects unknown ones.
+    // The backend keeps the stored value of an omitted field and rejects unknown ones, such as the
+    // completedQuantity it no longer takes.
     expect(submitWork).toHaveBeenCalledWith(
       TASK_ID,
-      { completedQuantity: 120, customerSignatureUrl: 'https://bucket.s3/photo.jpg' },
+      { acceptedQuantity: 12, customerSignatureUrl: 'https://bucket.s3/photo.jpg' },
       {},
     );
   });
 
-  it('sends the accepted quantity and the note when given', async () => {
+  it('sends the pieces per order line, leaving out lines at zero, and the note', async () => {
     submitWork.mockResolvedValue({ id: TASK_ID, status: 'SUBMITTED' });
 
     await submissionRepository.submitWork(TASK_ID, {
-      completedQuantity: 120,
-      acceptedQuantity: 118,
+      items: [
+        {
+          serviceId: 'svc-mend',
+          orderLineId: 'line-1',
+          serviceName: 'Mending',
+          garmentDescription: 'Denim jacket',
+          quantity: 120,
+        },
+        {
+          serviceId: 'svc-rework',
+          orderLineId: 'line-2',
+          serviceName: 'Rework',
+          garmentDescription: 'Denim jacket',
+          quantity: 0,
+        },
+      ],
+      quantity: 120,
       note: 'Two collars re-stitched.',
       photoUrl: 'https://bucket.s3/photo.jpg',
     });
@@ -72,8 +88,7 @@ describe('submissionRepository', () => {
     expect(submitWork).toHaveBeenCalledWith(
       TASK_ID,
       {
-        completedQuantity: 120,
-        acceptedQuantity: 118,
+        items: [{ serviceId: 'svc-mend', orderLineId: 'line-1', acceptedQuantity: 120 }],
         customerSignatureUrl: 'https://bucket.s3/photo.jpg',
         workerNotes: 'Two collars re-stitched.',
       },

@@ -9,7 +9,7 @@ import { mockApiError } from '@/shared/api/mock';
 import { logger } from '@/shared/lib/logger';
 
 import { ChangePasswordFields } from '../../components/ChangePasswordFields';
-import { changePasswordFieldErrorMap } from '../../data/dto';
+import { changePasswordCredentialErrorMap, changePasswordFieldErrorMap } from '../../data/dto';
 import { profileRepository } from '../../data/profileRepository';
 import { useChangePasswordViewModel } from '../useChangePasswordViewModel';
 
@@ -51,14 +51,22 @@ function ChangePasswordForm(): JSX.Element {
       control={viewModel.control}
       strength={viewModel.strength}
       onSubmit={viewModel.submit}
+      onCurrentPasswordSubmitEditing={viewModel.focusNew}
       onNewPasswordSubmitEditing={viewModel.focusConfirm}
       errorMessage={viewModel.errorMessage}
     />
   );
 }
 
-/** Types both fields and saves with the keyboard's return key on the confirmation. */
-async function typeAndSave(newPassword: string, confirmPassword = newPassword): Promise<void> {
+const CURRENT = 'OldPass#1';
+
+/** Types the three fields and saves with the keyboard's return key on the confirmation. */
+async function typeAndSave(
+  newPassword: string,
+  confirmPassword = newPassword,
+  currentPassword = CURRENT,
+): Promise<void> {
+  await fireEvent.changeText(screen.getByTestId('change-password-current'), currentPassword);
   await fireEvent.changeText(screen.getByTestId('change-password-new'), newPassword);
   await fireEvent.changeText(screen.getByTestId('change-password-confirm'), confirmPassword);
   await fireEvent(screen.getByTestId('change-password-confirm'), 'submitEditing');
@@ -93,7 +101,7 @@ describe('useChangePasswordViewModel', () => {
     await waitFor(() => {
       expect(router.back).toHaveBeenCalled();
     });
-    expect(changePassword).toHaveBeenCalledWith('Kasun@2026');
+    expect(changePassword).toHaveBeenCalledWith(CURRENT, 'Kasun@2026');
     expect(Toast.show).toHaveBeenCalledWith({ type: 'success', text1: 'Password changed.' });
     expect(logger.breadcrumb).toHaveBeenCalledWith('password_changed');
   });
@@ -119,22 +127,56 @@ describe('useChangePasswordViewModel', () => {
     expect(changePassword).not.toHaveBeenCalled();
   });
 
+  it('refuses a new password equal to the current one before calling the server', async () => {
+    await render(<ChangePasswordForm />, { wrapper: makeWrapper() });
+
+    await typeAndSave(CURRENT);
+
+    expect(
+      await screen.findByText('Choose a password different from your current one.'),
+    ).toBeTruthy();
+    expect(changePassword).not.toHaveBeenCalled();
+  });
+
   it("puts the backend's password message on the field, not in the alert", async () => {
     changePassword.mockRejectedValue(
       mockApiError(
         400,
-        ['password must be at least 6 characters'],
-        { method: 'PATCH', url: '/api/v1/employee/profile' },
-        { fieldErrorMap: changePasswordFieldErrorMap },
+        ['New password must be at least 8 characters long'],
+        { method: 'POST', url: '/api/v1/auth/change-password' },
+        {
+          fieldErrorMap: changePasswordFieldErrorMap,
+          credentialErrorMap: changePasswordCredentialErrorMap,
+        },
       ),
     );
     await render(<ChangePasswordForm />, { wrapper: makeWrapper() });
 
-    await typeAndSave('secret1');
+    await typeAndSave('Kasun@2026');
 
-    expect(await screen.findByText('password must be at least 6 characters')).toBeTruthy();
+    expect(await screen.findByText('New password must be at least 8 characters long')).toBeTruthy();
     expect(screen.queryByTestId('change-password-error')).toBeNull();
     expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('shows a wrong current password (a 401) on its field instead of ending the session', async () => {
+    const error = mockApiError(
+      401,
+      'Current password does not match.',
+      { method: 'POST', url: '/api/v1/auth/change-password' },
+      {
+        fieldErrorMap: changePasswordFieldErrorMap,
+        credentialErrorMap: changePasswordCredentialErrorMap,
+      },
+    );
+    expect(error.type).toBe('validation');
+    changePassword.mockRejectedValue(error);
+    await render(<ChangePasswordForm />, { wrapper: makeWrapper() });
+
+    await typeAndSave('Kasun@2026');
+
+    expect(await screen.findByText('Current password does not match.')).toBeTruthy();
+    expect(screen.queryByTestId('change-password-error')).toBeNull();
   });
 
   it('shows other failures in the red alert and stays on the screen', async () => {

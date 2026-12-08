@@ -15,6 +15,17 @@ export interface UploadError {
   retryable: boolean;
 }
 
+/** Pieces for one of the task's services (a catalog line of its order). */
+export interface SubmissionItem {
+  serviceId: string;
+  /** The order line the pieces belong to. */
+  orderLineId: string;
+  /** Snapshots for the sync center and the success screen. */
+  serviceName: string | null;
+  garmentDescription: string | null;
+  quantity: number;
+}
+
 /** One submission on its way to the server. Persisted in MMKV until the server confirms it. */
 export interface UploadQueueItem {
   /** The clientSubmissionId (randomUUID). The backend cannot take it yet (API_CONTRACT Gap 8). */
@@ -32,8 +43,13 @@ export interface UploadQueueItem {
   photoName: string;
   /** Set once the photo upload succeeds, so a retry goes straight to submit-work (API_CONTRACT Gap 7). */
   photoUrl: string | null;
-  completedQuantity: number;
-  acceptedQuantity: number | null;
+  /**
+   * Pieces per service, sent as submit-work `items`. Empty for a sample job or a task without
+   * catalog lines: `quantity` is then sent as the single `acceptedQuantity`.
+   */
+  items: SubmissionItem[];
+  /** Pieces in total. */
+  quantity: number;
   note: string | null;
   createdAt: string;
   status: UploadStatus;
@@ -51,8 +67,10 @@ export interface SubmissionInput {
   taskDueDate: CalendarDate;
   /** The compressed photo, still in the cache directory. */
   photoUri: string;
-  completedQuantity: number;
-  acceptedQuantity: number | null;
+  /** Pieces per service; empty when one count is sent. */
+  items: SubmissionItem[];
+  /** Pieces in total. */
+  quantity: number;
   note: string | null;
 }
 

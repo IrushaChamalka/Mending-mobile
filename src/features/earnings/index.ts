@@ -7,10 +7,13 @@ export {
 } from './domain/earningsRules';
 export { useSalaryQuery } from './hooks/useSalaryQuery';
 export type {
+  Allowance,
+  AllowanceSummary,
   ApprovedEarning,
   EarningsPeriod,
   PaymentMethod,
   Salary,
   SalaryPayment,
+  SalaryPaymentType,
   SalarySummary,
 } from './types';

@@ -75,8 +75,9 @@ function makeDetailViewModel(overrides: Partial<TaskDetailViewModel> = {}): Task
       { label: 'Location', value: 'Biyagama' },
       { label: 'Due', value: 'Today, 22 Oct' },
     ],
+    workSection: null,
     photos: [],
-    progress: { done: 0, accepted: null, rejected: null },
+    progress: { done: 0, accepted: null },
     statusNote: { tone: 'info', message: 'Accept the task to start.' },
     canAccept: true,
     canSubmit: false,
@@ -110,7 +111,7 @@ describe('TaskListScreen', () => {
     expect(screen.getByText('4 assigned to you')).toBeTruthy();
     expect(screen.getByText('Rework')).toBeTruthy();
     expect(screen.getByText('ORD-2026-0142')).toBeTruthy();
-    expect(screen.getByText('Mending · 120 garments')).toBeTruthy();
+    expect(screen.getByText('Mending')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('task-filter-done'));
     expect(viewModel.selectFilter).toHaveBeenCalledWith('done');
@@ -130,6 +131,39 @@ describe('TaskDetailScreen', () => {
 
     await fireEvent.press(screen.getByTestId('task-accept'));
     expect(viewModel.accept).toHaveBeenCalled();
+  });
+
+  it('lists the pieces recorded per service once submitted', async () => {
+    useTaskDetailViewModel.mockReturnValue(
+      makeDetailViewModel({
+        canAccept: false,
+        progress: { done: 132, accepted: null },
+        workSection: {
+          title: 'Work recorded',
+          rows: [
+            { id: 'i1', label: 'Mending · Denim jacket', value: '120 garments · LKR 2,160' },
+            { id: 'i2', label: 'Rework · Denim jacket', value: '12 garments' },
+          ],
+        },
+      }),
+    );
+    await render(<TaskDetailScreen />);
+
+    expect(screen.getByTestId('task-work-section')).toBeTruthy();
+    expect(screen.getByText('Work recorded')).toBeTruthy();
+    expect(screen.getByText('120 garments · LKR 2,160')).toBeTruthy();
+    expect(screen.getByText('132')).toBeTruthy();
+  });
+
+  it('shows only the accepted count once reviewed', async () => {
+    useTaskDetailViewModel.mockReturnValue(
+      makeDetailViewModel({ canAccept: false, progress: { done: null, accepted: 52 } }),
+    );
+    await render(<TaskDetailScreen />);
+
+    expect(screen.getByText('52')).toBeTruthy();
+    expect(screen.queryByText('Done')).toBeNull();
+    expect(screen.queryByText('Rejected')).toBeNull();
   });
 
   it('offers the photo submission once the task is accepted', async () => {

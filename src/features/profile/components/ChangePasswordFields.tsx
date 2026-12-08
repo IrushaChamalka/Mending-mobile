@@ -12,15 +12,20 @@ export interface ChangePasswordFieldsProps {
   control: Control<ChangePasswordFormValues>;
   strength: PasswordStrength | null;
   onSubmit: () => void;
+  onCurrentPasswordSubmitEditing: () => void;
   onNewPasswordSubmitEditing: () => void;
   errorMessage: string | null;
 }
 
-/** The E 1.6 password fields on an app page: new password, its strength meter, confirmation. */
+/**
+ * The E 1.6 password fields on an app page, after the current password the backend checks: new
+ * password, its strength meter, confirmation.
+ */
 export function ChangePasswordFields({
   control,
   strength,
   onSubmit,
+  onCurrentPasswordSubmitEditing,
   onNewPasswordSubmitEditing,
   errorMessage,
 }: ChangePasswordFieldsProps): JSX.Element {
@@ -37,6 +42,22 @@ export function ChangePasswordFields({
       ) : null}
       <FormTextField
         control={control}
+        name="currentPassword"
+        label="Current password"
+        leftIcon="lock"
+        secureToggle
+        placeholder="Enter current password"
+        autoCapitalize="none"
+        autoCorrect={false}
+        textContentType="password"
+        autoComplete="current-password"
+        returnKeyType="next"
+        onSubmitEditing={onCurrentPasswordSubmitEditing}
+        submitBehavior="submit"
+        testID="change-password-current"
+      />
+      <FormTextField
+        control={control}
         name="newPassword"
         label="New password"
         leftIcon="lock"
@@ -49,6 +70,7 @@ export function ChangePasswordFields({
         returnKeyType="next"
         onSubmitEditing={onNewPasswordSubmitEditing}
         submitBehavior="submit"
+        containerStyle={styles.next}
         testID="change-password-new"
       />
       <PasswordStrengthMeter
@@ -80,6 +102,7 @@ export function ChangePasswordFields({
 // The same gaps as E 1.6: 18 dp from the field to the meter, 16 dp from the meter to the next field.
 const styles = StyleSheet.create({
   alert: { marginBottom: spacing.lg },
+  next: { marginTop: spacing.lg },
   meter: { marginTop: spacing.lg + spacing.xxs },
   confirm: { marginTop: spacing.lg },
 });

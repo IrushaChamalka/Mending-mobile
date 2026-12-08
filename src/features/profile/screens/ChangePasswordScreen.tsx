@@ -46,6 +46,7 @@ export default function ChangePasswordScreen(): JSX.Element {
         control={viewModel.control}
         strength={viewModel.strength}
         onSubmit={viewModel.submit}
+        onCurrentPasswordSubmitEditing={viewModel.focusNew}
         onNewPasswordSubmitEditing={viewModel.focusConfirm}
         errorMessage={viewModel.errorMessage}
       />

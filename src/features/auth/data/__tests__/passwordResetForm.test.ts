@@ -41,8 +41,10 @@ describe('newPasswordFormSchema', () => {
 
   it('mirrors the backend minimum length', () => {
     expect(
-      issues(newPasswordFormSchema.safeParse({ newPassword: '12345', confirmPassword: '12345' })),
-    ).toEqual([['newPassword', 'Password must be at least 6 characters.']]);
+      issues(
+        newPasswordFormSchema.safeParse({ newPassword: '1234567', confirmPassword: '1234567' }),
+      ),
+    ).toEqual([['newPassword', 'Password must be at least 8 characters.']]);
   });
 
   it('needs the confirmation to match', () => {
@@ -56,9 +58,9 @@ describe('newPasswordFormSchema', () => {
     ).toEqual([['confirmPassword', 'Passwords do not match.']]);
   });
 
-  it('accepts a matching password of 6 or more characters', () => {
+  it('accepts a matching password of 8 or more characters', () => {
     expect(
-      newPasswordFormSchema.safeParse({ newPassword: 'secret1', confirmPassword: 'secret1' })
+      newPasswordFormSchema.safeParse({ newPassword: 'secret12', confirmPassword: 'secret12' })
         .success,
     ).toBe(true);
   });

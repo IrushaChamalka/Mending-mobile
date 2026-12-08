@@ -22,10 +22,9 @@ const submitted = makeTask({
     photoUrl: null,
     note: null,
     submittedAt: '2026-10-09T15:00:00.000Z',
-    completedQuantity: 184,
-    acceptedQuantity: 0,
+    quantity: 184,
   },
-  payout: { unitRate: 18, estimated: 3420, completed: 3312, accepted: 0 },
+  payout: { unitRate: 18, accepted: 3312 },
 });
 
 const approved = [
@@ -62,9 +61,25 @@ describe('summarizePeriod', () => {
       estimated: 6872,
       approved: 3560,
       pending: 3312,
-      items: 192 + 192 + 184,
+      items: 190 + 14 + 184,
       acceptedItems: 190 + 14,
+      hasHiddenAmounts: false,
     });
+  });
+
+  it('leaves work with hidden prices out of the amounts, and says so', () => {
+    const hidden = makeTask({
+      ...submitted,
+      id: 'pending-hidden',
+      payout: { unitRate: null, accepted: null },
+    });
+    const summary = summarizePeriod(
+      [...approved, makeApprovedEarning({ assignmentId: 'h', date: today, amount: null })],
+      [submitted, hidden],
+      periodFor('thisMonth', today),
+    );
+    expect(summary).toMatchObject({ approved: 3560, pending: 3312, hasHiddenAmounts: true });
+    expect(summary.items).toBe(190 + 14 + 190 + 184 + 184);
   });
 
   it('ignores open and reviewed tasks: reviewed work is already in the salary', () => {
@@ -85,6 +100,21 @@ describe('buildHistoryRows', () => {
     ]);
     expect(rows.filter((row) => matchesHistoryFilter(row, 'pending'))).toHaveLength(1);
     expect(totalHistoryRows(rows)).toEqual({ items: 388, amount: 6872 });
+  });
+});
+
+describe('toApprovedRows (through buildHistoryRows)', () => {
+  it('keeps one row per salary item, even when items share an assignment', () => {
+    const items = [
+      makeApprovedEarning({ id: 'item-1', assignmentId: 'shared', date: today, amount: 100 }),
+      makeApprovedEarning({ id: 'item-2', assignmentId: 'shared', date: today, amount: null }),
+    ];
+    const rows = buildHistoryRows(items, [], periodFor('thisMonth', today));
+    expect(rows.map((row) => [row.id, row.amount])).toEqual([
+      ['item-1', 100],
+      ['item-2', null],
+    ]);
+    expect(totalHistoryRows(rows).amount).toBe(100);
   });
 });
 

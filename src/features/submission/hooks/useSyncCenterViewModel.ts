@@ -61,7 +61,7 @@ const FAILURE_REASONS: Record<Exclude<UploadErrorType, 'validation'>, string> = 
 
 function toRow(item: UploadQueueItem, isOnline: boolean, today: CalendarDate): SyncQueueRow {
   const error = item.status === 'failed' ? item.lastError : null;
-  let subtitle = `${formatCalendarDate(item.taskDueDate, today)} · ${formatCount(item.completedQuantity)} completed`;
+  let subtitle = `${formatCalendarDate(item.taskDueDate, today)} · ${formatCount(item.quantity)} pieces`;
   if (error) {
     // The backend's own validation message is the most useful explanation.
     subtitle = error.type === 'validation' ? error.message : FAILURE_REASONS[error.type];

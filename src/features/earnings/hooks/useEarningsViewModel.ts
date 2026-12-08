@@ -7,8 +7,9 @@ import { useWithdrawableBalance } from '@/features/withdrawals';
 import { toApiError, type ApiError } from '@/shared/api/apiError';
 import { useToday } from '@/shared/hooks/useToday';
 import type { SheetOption } from '@/shared/ui';
-import { formatMoney } from '@/shared/utils/number';
+import { formatCount, formatMoney } from '@/shared/utils/number';
 
+import { hasAllowances } from '../domain/allowanceRules';
 import { toChartBars } from '../domain/chartBars';
 import {
   approvedByDay,
@@ -31,6 +32,10 @@ export interface EarningsViewModel {
   selectedPreset: PeriodPreset;
   isPeriodSheetOpen: boolean;
   summary: { estimated: string; approved: string; withdrawn: string; available: string } | null;
+  /** Some work in the period has its price hidden by the admin, so the amounts leave it out. */
+  hasHiddenAmounts: boolean;
+  /** Daily allowances, once there are any. */
+  allowances: { received: string; pending: string } | null;
   bars: ChartBar[];
   syncPill: SyncPillState;
   isRefreshing: boolean;
@@ -41,6 +46,7 @@ export interface EarningsViewModel {
   closePeriodSheet: () => void;
   selectPreset: (preset: PeriodPreset) => void;
   openHistory: () => void;
+  openAllowances: () => void;
   openSyncCenter: () => void;
   refresh: () => void;
   retry: () => void;
@@ -89,6 +95,17 @@ export function useEarningsViewModel(): EarningsViewModel {
           available: formatMoney(balance.available),
         }
       : null,
+    hasHiddenAmounts: summary?.hasHiddenAmounts ?? false,
+    allowances:
+      data && hasAllowances(data.allowances)
+        ? {
+            received: formatMoney(data.allowances.totalGiven),
+            pending:
+              data.allowances.pendingCount > 0
+                ? `${formatCount(data.allowances.pendingCount)} pending`
+                : 'None pending',
+          }
+        : null,
     bars: data ? toChartBars(approvedByDay(data.approved, period)) : [],
     syncPill,
     isRefreshing: isPullRefreshing,
@@ -106,6 +123,9 @@ export function useEarningsViewModel(): EarningsViewModel {
     },
     openHistory: () => {
       router.push({ pathname: '/earnings/history', params: { period: selectedPreset } });
+    },
+    openAllowances: () => {
+      router.push('/earnings/allowances');
     },
     openSyncCenter: () => {
       router.push('/sync');

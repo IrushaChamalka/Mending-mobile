@@ -5,38 +5,48 @@ export const NOTE_MAX_LENGTH = 500;
 /** App-only sanity limit against typos; a day's work never reaches 100,000 pieces. */
 export const QUANTITY_MAX_DIGITS = 5;
 
-const WHOLE_NUMBER = new RegExp(`^\\d{1,${QUANTITY_MAX_DIGITS}}$`);
 const OPTIONAL_WHOLE_NUMBER = new RegExp(`^\\d{0,${QUANTITY_MAX_DIGITS}}$`);
 
+const NO_PIECES = 'Enter how many pieces you finished.';
+
+/** One quantity field: empty counts as 0. */
+const piecesSchema = z
+  .string()
+  .trim()
+  .regex(OPTIONAL_WHOLE_NUMBER, { error: 'Use whole numbers only.' })
+  .transform((value) => (value === '' ? 0 : Number(value)));
+
 /**
- * Submit form rules, mirroring the backend's SubmitDailyWorkDto (API_CONTRACT §7): completed pieces
- * required, whole number ≥ 0; accepted pieces optional, whole number ≥ 0. App-only: accepted ≤
- * completed (the server checks this only at review) and a 500-character note.
+ * Submit form rules, mirroring the backend's SubmitDailyWorkDto (API_CONTRACT §7): one whole number
+ * ≥ 0 per service line of the task's order (a sample job has a single line), and a total above 0,
+ * which the backend demands for ORDER tasks. App-only: a 500-character note.
  */
 export const submitFormSchema = z
   .object({
-    completedQuantity: z
-      .string()
-      .trim()
-      .min(1, { error: 'Enter how many pieces you completed.' })
-      .regex(WHOLE_NUMBER, { error: 'Use whole numbers only.' })
-      .transform(Number),
-    acceptedQuantity: z
-      .string()
-      .trim()
-      .regex(OPTIONAL_WHOLE_NUMBER, { error: 'Use whole numbers only.' })
-      .transform((value) => (value === '' ? null : Number(value))),
+    lines: z.array(z.object({ quantity: piecesSchema })).min(1),
     note: z
       .string()
       .trim()
       .max(NOTE_MAX_LENGTH, { error: `Keep the note under ${NOTE_MAX_LENGTH} characters.` })
       .transform((value) => (value === '' ? null : value)),
   })
-  .refine(
-    (values) =>
-      values.acceptedQuantity === null || values.acceptedQuantity <= values.completedQuantity,
-    { error: 'Accepted pieces cannot be more than completed pieces.', path: ['acceptedQuantity'] },
-  );
+  .refine((values) => values.lines.some((line) => line.quantity > 0), {
+    error: NO_PIECES,
+    path: ['lines', 0, 'quantity'],
+  });
 
 export type SubmitFormInput = z.input<typeof submitFormSchema>;
 export type SubmitFormValues = z.output<typeof submitFormSchema>;
+
+/** Empty form values for `lineCount` quantity fields. */
+export function emptySubmitForm(lineCount: number): SubmitFormInput {
+  return {
+    lines: Array.from({ length: Math.max(1, lineCount) }, () => ({ quantity: '' })),
+    note: '',
+  };
+}
+
+/** Pieces in total. */
+export function totalPieces(values: SubmitFormValues): number {
+  return values.lines.reduce((sum, line) => sum + line.quantity, 0);
+}

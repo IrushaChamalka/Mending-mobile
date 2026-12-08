@@ -3,6 +3,8 @@ import { parseResponse } from '@/shared/api/parseResponse';
 
 import { submissionApi } from '../api';
 
+import type { SubmissionItem } from '../types';
+
 import {
   photoUploadResponseSchema,
   submitWorkResponseSchema,
@@ -13,10 +15,32 @@ const PHOTO_FILE_NAME = 'tally-sheet.jpg';
 const PHOTO_MIME_TYPE = 'image/jpeg';
 
 export interface WorkSubmission {
-  completedQuantity: number;
-  acceptedQuantity: number | null;
+  /** Pieces per catalog line; empty to send `quantity` as the single count. */
+  items: readonly SubmissionItem[];
+  quantity: number;
   photoUrl: string;
   note: string | null;
+}
+
+/**
+ * The submit-work body. Lines left at 0 are not sent: the backend would store them as empty items.
+ * Optional fields are left out rather than sent empty, because the backend keeps the stored value
+ * of an omitted field (API_CONTRACT §6.2).
+ */
+export function toSubmitWorkRequest(submission: WorkSubmission): SubmitWorkRequestDto {
+  const body: SubmitWorkRequestDto = { customerSignatureUrl: submission.photoUrl };
+  const items = submission.items.filter((item) => item.quantity > 0);
+  if (items.length > 0) {
+    body.items = items.map((item) => ({
+      serviceId: item.serviceId,
+      orderLineId: item.orderLineId,
+      acceptedQuantity: item.quantity,
+    }));
+  } else {
+    body.acceptedQuantity = submission.quantity;
+  }
+  if (submission.note !== null) body.workerNotes = submission.note;
+  return body;
 }
 
 export interface UploadPhotoOptions {
@@ -41,22 +65,19 @@ export const submissionRepository = {
   },
 
   /**
-   * Step 2: records the work. The backend overwrites on repeat, so a retried call never duplicates.
-   * Optional fields are left out rather than sent empty, because the backend keeps the stored value
-   * of an omitted field (API_CONTRACT §6.2).
+   * Step 2: records the work. The backend replaces the task's items on repeat, so a retried call
+   * never duplicates.
    */
   async submitWork(
     taskId: string,
     submission: WorkSubmission,
     options: { signal?: AbortSignal } = {},
   ): Promise<void> {
-    const body: SubmitWorkRequestDto = {
-      completedQuantity: submission.completedQuantity,
-      customerSignatureUrl: submission.photoUrl,
-    };
-    if (submission.acceptedQuantity !== null) body.acceptedQuantity = submission.acceptedQuantity;
-    if (submission.note !== null) body.workerNotes = submission.note;
-    const payload = await submissionApi.submitWork(taskId, body, options);
+    const payload = await submissionApi.submitWork(
+      taskId,
+      toSubmitWorkRequest(submission),
+      options,
+    );
     parseResponse(submitWorkResponseSchema, payload, endpoints.submission.submitWork(taskId));
   },
 };

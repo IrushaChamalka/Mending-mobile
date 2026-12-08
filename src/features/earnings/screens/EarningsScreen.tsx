@@ -14,6 +14,7 @@ import {
   SyncStatusPill,
 } from '@/shared/ui';
 
+import { AllowanceSummaryCard } from '../components/AllowanceSummaryCard';
 import { ApprovedEarningsChart } from '../components/ApprovedEarningsChart';
 import { EarningsSummaryCard } from '../components/EarningsSummaryCard';
 import { PeriodSelector } from '../components/PeriodSelector';
@@ -94,7 +95,23 @@ export default function EarningsScreen(): JSX.Element {
           withdrawn={summary.withdrawn}
           available={summary.available}
         />
+        {viewModel.hasHiddenAmounts ? (
+          <Banner
+            variant="alert"
+            tone="info"
+            icon="eye-off"
+            message="Your admin hides the rates for some of your work, so these amounts leave it out."
+            testID="earnings-hidden-rates"
+          />
+        ) : null}
         <ApprovedEarningsChart bars={viewModel.bars} />
+        {viewModel.allowances ? (
+          <AllowanceSummaryCard
+            received={viewModel.allowances.received}
+            pending={viewModel.allowances.pending}
+            onPress={viewModel.openAllowances}
+          />
+        ) : null}
         <Banner variant="alert" tone="info" icon="lock" message="Only you can see your earnings." />
       </View>
       <OptionSheet

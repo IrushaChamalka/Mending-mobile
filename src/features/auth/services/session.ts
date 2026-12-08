@@ -17,6 +17,19 @@ import type { LoginCredentials, SessionUser, SignOutReason } from '../types';
 let accessToken: string | null = null;
 let initialization: Promise<void> | null = null;
 
+/**
+ * The credentials of a sign-in that must set its own password first (login said
+ * `mustChangePassword`). Memory only, never persisted: the temporary password must not outlive
+ * this app run. Cleared once used, and by the next sign-in.
+ */
+let pendingPasswordChange: LoginCredentials | null = null;
+
+/** What signing in led to. */
+export type SignInResult =
+  | { status: 'signedIn'; user: SessionUser }
+  /** The account still has the admin's temporary password: the set-password screen comes next. */
+  | { status: 'mustChangePassword' };
+
 function markSignedIn(user: SessionUser): void {
   useSessionStore.getState().setSignedIn(user);
   setSentryUser(user.employeeId ?? user.id);
@@ -92,9 +105,48 @@ async function startSession(token: string): Promise<SessionUser> {
   return user;
 }
 
-/** Signs in with the form's credentials and starts the session. Rejects with ApiError. */
-export async function signIn(credentials: LoginCredentials): Promise<SessionUser> {
-  const token = await authRepository.login(credentials);
+/**
+ * Signs in with the form's credentials and starts the session, unless the account still has its
+ * temporary password: then the token is dropped and the user sets a password first. Rejects with
+ * ApiError.
+ */
+export async function signIn(credentials: LoginCredentials): Promise<SignInResult> {
+  pendingPasswordChange = null;
+  const result = await authRepository.login(credentials);
+  if (result.mustChangePassword) {
+    pendingPasswordChange = { phone: credentials.phone, password: credentials.password };
+    logger.breadcrumb('password_change_required');
+    return { status: 'mustChangePassword' };
+  }
+  return { status: 'signedIn', user: await startSession(result.accessToken) };
+}
+
+/** A sign-in is waiting for its new password (the set-password screen can continue it). */
+export function hasPendingPasswordChange(): boolean {
+  return pendingPasswordChange !== null;
+}
+
+/** Forgets the waiting sign-in, e.g. when the user goes back to the sign-in form. */
+export function cancelPendingPasswordChange(): void {
+  pendingPasswordChange = null;
+}
+
+/**
+ * Sets the user's own password for the sign-in waiting on it, then starts the session with the
+ * token the backend returns. Rejects with ApiError; the waiting sign-in stays for another try.
+ */
+export async function completeFirstPassword(newPassword: string): Promise<SessionUser> {
+  const credentials = pendingPasswordChange;
+  if (!credentials) {
+    throw new ApiError({
+      type: 'unauthorized',
+      message: 'Sign in again to set your password.',
+      retryable: false,
+    });
+  }
+  const token = await authRepository.setFirstPassword(credentials, newPassword);
+  pendingPasswordChange = null;
+  logger.breadcrumb('password_initialized');
   return startSession(token);
 }
 

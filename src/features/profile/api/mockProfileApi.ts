@@ -3,9 +3,17 @@ import { getMockAccount, getSessionUser, type UserRole } from '@/features/auth';
 import { endpoints } from '@/shared/api/endpoints';
 import { mockApiError, mockDelay } from '@/shared/api/mock';
 
-import { changePasswordFieldErrorMap } from '../data/dto';
+import { changePasswordCredentialErrorMap, changePasswordFieldErrorMap } from '../data/dto';
 
 import type { ProfileApi } from './profileApi';
+
+const CHANGE_PASSWORD_ERRORS = {
+  fieldErrorMap: changePasswordFieldErrorMap,
+  credentialErrorMap: changePasswordCredentialErrorMap,
+};
+/** Mock sign-in takes any 6+ character password, so only a shorter "current" one is wrong here. */
+const MOCK_MIN_CURRENT_LENGTH = 6;
+const NEW_PASSWORD_MIN_LENGTH = 8;
 
 const MOCK_CREATED_AT = '2026-10-05T11:00:00.000Z';
 
@@ -43,19 +51,27 @@ export const mockProfileApi: ProfileApi = {
   },
   async changePassword(request) {
     await mockDelay();
-    const url = endpoints.profile.employee;
-    if (request.password.length < 6) {
+    const http = { method: 'POST', url: endpoints.auth.changePassword };
+    if (request.newPassword.length < NEW_PASSWORD_MIN_LENGTH) {
       throw mockApiError(
         400,
-        ['password must be at least 6 characters'],
-        { method: 'PATCH', url },
-        {
-          fieldErrorMap: changePasswordFieldErrorMap,
-        },
+        [`New password must be at least ${NEW_PASSWORD_MIN_LENGTH} characters long`],
+        http,
+        CHANGE_PASSWORD_ERRORS,
       );
     }
-    // The backend answers { message, user }; its response interceptor moves `message` into the
-    // envelope, so `data` is just the updated user (never the password).
-    return { user: mockProfile('EMPLOYEE', url) };
+    if (request.currentPassword.length < MOCK_MIN_CURRENT_LENGTH) {
+      throw mockApiError(401, 'Current password does not match.', http, CHANGE_PASSWORD_ERRORS);
+    }
+    if (request.newPassword === request.currentPassword) {
+      throw mockApiError(
+        403,
+        'New password must be different from current password.',
+        http,
+        CHANGE_PASSWORD_ERRORS,
+      );
+    }
+    // The backend answers { message } only; its response interceptor makes `data` null.
+    return null;
   },
 };

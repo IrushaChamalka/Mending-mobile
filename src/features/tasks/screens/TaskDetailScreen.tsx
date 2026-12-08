@@ -150,6 +150,13 @@ export default function TaskDetailScreen(): JSX.Element {
         ) : null}
         {task.instructions ? <TaskInstructions text={task.instructions} /> : null}
         {viewModel.photos.length > 0 ? <TaskPhotos photos={viewModel.photos} /> : null}
+        {viewModel.workSection ? (
+          <TaskFactsCard
+            title={viewModel.workSection.title}
+            facts={viewModel.workSection.rows}
+            testID="task-work-section"
+          />
+        ) : null}
         {viewModel.progress ? <TaskProgressTiles counts={viewModel.progress} /> : null}
         {task.review ? <TaskReviewNotice review={task.review} /> : null}
         {task.latestSubmission?.note && !task.review ? (

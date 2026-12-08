@@ -14,6 +14,7 @@ import { toApiError, type ApiError } from '@/shared/api/apiError';
 import { useIsOnline } from '@/shared/hooks/useIsOnline';
 import { useToday } from '@/shared/hooks/useToday';
 import { formatRelativeDayMonth, type CalendarDate } from '@/shared/utils/date';
+import { formatAmount, formatCount } from '@/shared/utils/number';
 
 import { flattenTaskPages } from '../data/taskCache';
 import {
@@ -21,11 +22,12 @@ import {
   canAcceptTask,
   canSubmitTask,
   getProgressCounts,
+  isBeforeTaskDay,
   isOverdue,
   type ProgressCounts,
 } from '../domain/taskRules';
 import { getDueLabel, getTaskBadge, type TaskBadge } from '../domain/taskStatus';
-import type { Task } from '../types';
+import { WORK_UNIT, type AllowanceStatus, type Task, type TaskAllowance } from '../types';
 
 import { useAcceptTask } from './useAcceptTask';
 import { usePendingAccepts } from './usePendingAccepts';
@@ -34,9 +36,17 @@ import { useTaskListQuery } from './useTaskListQuery';
 export type TaskDetailState = 'loading' | 'waitingForNetwork' | 'error' | 'notFound' | 'ready';
 
 export interface TaskDetailFact {
+  /** List key when labels can repeat (work items); defaults to the label. */
+  id?: string;
   label: string;
   value: string;
   isAlert?: boolean;
+}
+
+/** The pieces recorded per service, under its own title. */
+export interface TaskWorkSection {
+  title: string;
+  rows: TaskDetailFact[];
 }
 
 /** The blue (or neutral) line under the progress tiles: what happens next for this task. */
@@ -48,12 +58,19 @@ export interface TaskStatusNote {
 /** The designs' wording (E 3.2): the supervisor's review is what records the day's output. */
 const SUPERVISOR_RECORDS = 'Your supervisor records your daily output.';
 
-function statusNoteFor(task: Task): TaskStatusNote | null {
+function statusNoteFor(task: Task, today: CalendarDate): TaskStatusNote | null {
   switch (task.status) {
     case 'ASSIGNED':
       return { tone: 'info', message: `Accept the task to start. ${SUPERVISOR_RECORDS}` };
     case 'ACCEPTED':
     case 'IN_PROGRESS':
+      // The backend refuses a photo or a submission before the task's day.
+      if (isBeforeTaskDay(task, today)) {
+        return {
+          tone: 'info',
+          message: `You can submit this task from ${formatRelativeDayMonth(task.dueDate, today)}. ${SUPERVISOR_RECORDS}`,
+        };
+      }
       return {
         tone: 'info',
         message: `When you finish, photograph the signed tally sheet and submit your count. ${SUPERVISOR_RECORDS}`,
@@ -74,6 +91,38 @@ function statusNoteFor(task: Task): TaskStatusNote | null {
   }
 }
 
+const ALLOWANCE_STATUS_LABELS: Record<AllowanceStatus, string> = {
+  PENDING: 'Pending',
+  GIVEN: 'Given',
+  CANCELLED: 'Cancelled',
+};
+
+/** "LKR 1,500 · Given". */
+function allowanceLabel(allowance: TaskAllowance): string {
+  const amount = `${allowance.currency} ${formatAmount(allowance.amount)}`;
+  return `${amount} · ${ALLOWANCE_STATUS_LABELS[allowance.status]}`;
+}
+
+/** Recorded pieces per service; a sample job lists its lines even before it is submitted. */
+function workSectionFor(task: Task): TaskWorkSection | null {
+  if (task.workItems.length === 0) return null;
+  if (task.type === 'ORDER' && !task.latestSubmission) return null;
+  return {
+    title: task.type === 'SAMPLE' ? 'Sample lines' : 'Work recorded',
+    rows: task.workItems.map((item) => {
+      const pieces = `${formatCount(item.quantity)} ${WORK_UNIT}`;
+      const parts = [item.serviceName, item.garmentDescription].filter(
+        (part, index, all): part is string => part !== null && all.indexOf(part) === index,
+      );
+      return {
+        id: item.id,
+        label: parts.join(' · ') || 'Work',
+        value: item.amount === null ? pieces : `${pieces} · LKR ${formatAmount(item.amount)}`,
+      };
+    }),
+  };
+}
+
 function factsFor(task: Task, today: CalendarDate): TaskDetailFact[] {
   const facts: TaskDetailFact[] = [];
   if (task.location) facts.push({ label: 'Location', value: task.location });
@@ -89,6 +138,9 @@ function factsFor(task: Task, today: CalendarDate): TaskDetailFact[] {
   if (style) facts.push({ label: 'Style', value: style });
   if (task.garment.styleNumber) facts.push({ label: 'Style no.', value: task.garment.styleNumber });
   if (task.garment.size) facts.push({ label: 'Sizes', value: task.garment.size });
+  if (task.type === 'SAMPLE') facts.push({ label: 'Type', value: 'Sample job' });
+  if (task.productionNumber) facts.push({ label: 'Production no.', value: task.productionNumber });
+  if (task.allowance) facts.push({ label: 'Allowance', value: allowanceLabel(task.allowance) });
   return facts;
 }
 
@@ -102,6 +154,8 @@ export interface TaskDetailViewModel {
   customerName: string | null;
   badge: TaskBadge | null;
   facts: TaskDetailFact[];
+  /** Pieces per service once submitted, or a sample job's lines. */
+  workSection: TaskWorkSection | null;
   /** The submitted photo, when there is one. */
   photos: string[];
   progress: ProgressCounts | null;
@@ -158,7 +212,7 @@ export function useTaskDetailViewModel(taskId: string): TaskDetailViewModel {
   }
 
   const canAccept = task !== null && pending === undefined && canAcceptTask(task);
-  const isSubmittable = task !== null && canSubmitTask(task);
+  const isSubmittable = task !== null && canSubmitTask(task) && !isBeforeTaskDay(task, today);
 
   return {
     state,
@@ -169,9 +223,10 @@ export function useTaskDetailViewModel(taskId: string): TaskDetailViewModel {
     customerName: task?.customerName ?? null,
     badge: task ? getTaskBadge(task, today) : null,
     facts: task ? factsFor(task, today) : [],
+    workSection: task ? workSectionFor(task) : null,
     photos: task?.latestSubmission?.photoUrl ? [task.latestSubmission.photoUrl] : [],
     progress: task ? getProgressCounts(task) : null,
-    statusNote: task ? statusNoteFor(task) : null,
+    statusNote: task ? statusNoteFor(task, today) : null,
     canAccept,
     canSubmit: isSubmittable && upload === null,
     canRetake: isSubmittable && upload?.status === 'failed',

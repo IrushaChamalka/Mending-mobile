@@ -3,32 +3,52 @@ import type { CalendarDate } from '@/shared/utils/date';
 
 export type { TaskStatus } from '@/shared/api/taskStatus';
 
-export interface TaskTarget {
-  /** Pieces to finish (targetQuantity). 0 means no target was set. */
-  value: number;
-  /** Not in the my-tasks payload yet (API_CONTRACT Gap 10), so always "garments", as designed. */
-  unit: string;
-  /** Completed pieces, or accepted pieces once the supervisor has reviewed. */
-  achieved: number;
+/** ORDER: work on a customer order. SAMPLE: a quotation's sample job. */
+export type TaskType = 'ORDER' | 'SAMPLE';
+
+/** What the designs count work in. The backend sends no unit (API_CONTRACT Gap 10). */
+export const WORK_UNIT = 'garments';
+
+/**
+ * A service the task's order covers: one row of the submit form (my-tasks `catalogOptions`).
+ * Submitting sends its `serviceId` and `orderLineId` with the pieces.
+ */
+export interface TaskWorkLine {
+  orderLineId: string;
+  serviceId: string;
+  serviceName: string | null;
+  garmentDescription: string | null;
+  /** LKR per piece; null when the admin hides prices. */
+  unitRate: number | null;
+}
+
+/** Pieces recorded for one service: my-tasks `items`, or a SAMPLE task's `lines`. */
+export interface TaskWorkItem {
+  id: string;
+  serviceName: string | null;
+  garmentDescription: string | null;
+  quantity: number;
+  /** What these pieces pay in LKR; null when the admin hides prices. */
+  amount: number | null;
 }
 
 export interface TaskSubmission {
   photoUrl: string | null;
   note: string | null;
   submittedAt: string;
-  completedQuantity: number;
-  acceptedQuantity: number;
+  /** Pieces the employee submitted. */
+  quantity: number;
 }
 
 /**
- * The supervisor's review. The backend has no reject state (API_CONTRACT Gap 9): a review sets the
- * accepted quantity and notes, so `notes` is what the brief calls the rejection reason.
+ * The supervisor's review. A review overwrites the submitted count with the approved one, so the
+ * backend no longer keeps what was submitted (API_CONTRACT Gap 26).
  */
 export interface TaskReview {
   reviewedAt: string | null;
   notes: string | null;
+  /** Pieces approved. */
   acceptedQuantity: number;
-  completedQuantity: number;
 }
 
 /** The order line's garment snapshot. */
@@ -41,40 +61,53 @@ export interface TaskGarment {
   styleNumber: string | null;
 }
 
-/** What the task pays, in LKR: the order line's per-piece rate times each quantity. */
+/** What the task pays, in LKR. Both are null when the admin hides prices (`showPriceOnMobile`). */
 export interface TaskPayout {
-  unitRate: number;
-  /** target × rate. */
-  estimated: number;
-  /** completed × rate: what the submitted work earns if all of it is accepted. */
-  completed: number;
-  /** accepted × rate: what the reviewed work earned. */
-  accepted: number;
+  unitRate: number | null;
+  /** What the submitted (then approved) pieces pay. */
+  accepted: number | null;
+}
+
+export type AllowanceStatus = 'PENDING' | 'GIVEN' | 'CANCELLED';
+
+/** The day's allowance an admin gives for the task (my-tasks `dailyExpense`). */
+export interface TaskAllowance {
+  amount: number;
+  currency: string;
+  status: AllowanceStatus;
+  givenAt: string | null;
 }
 
 /** A daily assignment as the app uses it (mapped from the my-tasks DTO in data/taskMapper.ts). */
 export interface Task {
-  /** The assignment id. */
+  /** The assignment id (or the sample job id). */
   id: string;
-  /** The work in one line, as the designs title it: "Mending · 120 garments". */
+  type: TaskType;
+  /** The work in one line, as the designs title it: the service, e.g. "Mending". */
   title: string;
   garment: TaskGarment;
   status: TaskStatus;
   /** The working day the task belongs to. */
   dueDate: CalendarDate;
-  target: TaskTarget;
   latestSubmission: TaskSubmission | null;
   review: TaskReview | null;
   /** The assigner's note. The backend keeps it in the worker-note column (API_CONTRACT Gap 18). */
   instructions: string | null;
   serviceName: string | null;
   orderNumber: string | null;
+  /** Production reference ("PRD-…"), ORDER tasks only. */
+  productionNumber: string | null;
   customerName: string | null;
   location: string | null;
   acceptedAt: string | null;
   payout: TaskPayout;
   /** The employee's reason when they declined the task (status REJECTED). */
   rejectionReason: string | null;
+  /** The services pieces can be recorded for. Empty for SAMPLE tasks: they take one count. */
+  workLines: TaskWorkLine[];
+  /** Pieces recorded per service, once submitted. */
+  workItems: TaskWorkItem[];
+  allowance: TaskAllowance | null;
 }
 
 /** What the accept endpoint confirms. */

@@ -19,18 +19,30 @@ export const profileDtoSchema = z.object({
 
 export type ProfileDto = z.infer<typeof profileDtoSchema>;
 
-/** Body of PATCH /api/v1/employee/profile when only the password changes (backend UpdateUserDto). */
+/** Body of POST /api/v1/auth/change-password (backend ChangePasswordDto). */
 export interface ChangePasswordRequestDto {
-  password: string;
+  currentPassword: string;
+  /** At least 8 characters, different from the current one. */
+  newPassword: string;
 }
 
-/** `data` of PATCH /api/v1/employee/profile: a message and the updated user without its password. */
-export const updateProfileResponseSchema = z.object({
-  message: z.string().optional(),
-  user: z.object({ id: z.string().min(1) }),
-});
+/**
+ * `data` of POST /api/v1/auth/change-password. The backend answers `{ message }` only, and its
+ * ResponseInterceptor moves a lone `message` into the envelope, so `data` is null.
+ */
+export const changePasswordResponseSchema = z.object({ message: z.string().optional() }).nullable();
 
-/** Backend validation-message prefixes (UpdateUserDto) mapped to the change-password form fields. */
+/** ChangePasswordDto validation messages mapped to the change-password form fields. */
 export const changePasswordFieldErrorMap: FieldErrorMap = {
-  password: 'newPassword',
+  'Current password': 'currentPassword',
+  'New password': 'newPassword',
+};
+
+/**
+ * A wrong current password comes back as 401 and a reused one as 403 (API_CONTRACT Gap 31). Both
+ * are the user's typing, not the session, so they land on the form instead of signing them out.
+ */
+export const changePasswordCredentialErrorMap: FieldErrorMap = {
+  'Current password does not match': 'currentPassword',
+  'New password must be different': 'newPassword',
 };

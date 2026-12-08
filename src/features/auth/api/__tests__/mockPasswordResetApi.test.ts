@@ -100,7 +100,7 @@ describe('mockPasswordResetApi.completeReset', () => {
       ),
     ).rejects.toMatchObject({
       type: 'validation',
-      fieldErrors: { newPassword: 'New password must be at least 6 characters' },
+      fieldErrors: { newPassword: 'New password must be at least 8 characters' },
     });
   });
 

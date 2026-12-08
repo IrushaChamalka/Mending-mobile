@@ -72,6 +72,12 @@ export interface ApiRequestInfo {
   /** Show the backend's 4xx message to the user. Login uses this: its messages match the design copy. */
   useServerMessage?: boolean;
   fieldErrorMap?: FieldErrorMap;
+  /**
+   * 401 / 403 messages that mean a password the user typed is wrong, mapped to its form field. The
+   * backend answers a wrong current password with 401 (POST /auth/change-password), which would
+   * otherwise read as an expired session. A matching response becomes a field error instead.
+   */
+  credentialErrorMap?: FieldErrorMap;
 }
 
 const USER_MESSAGES: Record<ApiErrorType, string> = {
@@ -173,12 +179,18 @@ export function apiErrorFromResponse(
   body: unknown,
   request: ApiRequestInfo,
 ): ApiError {
-  const type = errorTypeForStatus(status);
+  const statusType = errorTypeForStatus(status);
   const server = readServerMessages(body);
-  const fieldErrors =
-    type === 'validation' && request.fieldErrorMap
-      ? mapFieldErrors(server.messages, request.fieldErrorMap)
+  const credentialErrors =
+    (statusType === 'unauthorized' || statusType === 'forbidden') && request.credentialErrorMap
+      ? mapFieldErrors(server.messages, request.credentialErrorMap)
       : {};
+  // A wrong password is the user's mistake, not an ended session: it must not sign them out.
+  const type: ApiErrorType = Object.keys(credentialErrors).length > 0 ? 'validation' : statusType;
+  const fieldErrors =
+    type === 'validation' && statusType === 'validation' && request.fieldErrorMap
+      ? mapFieldErrors(server.messages, request.fieldErrorMap)
+      : credentialErrors;
   return new ApiError({
     type,
     status,

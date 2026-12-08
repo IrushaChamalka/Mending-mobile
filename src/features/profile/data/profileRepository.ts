@@ -5,7 +5,7 @@ import { parseResponse } from '@/shared/api/parseResponse';
 import { profileApi } from '../api';
 import type { Profile } from '../types';
 
-import { profileDtoSchema, updateProfileResponseSchema } from './dto';
+import { changePasswordResponseSchema, profileDtoSchema } from './dto';
 import { toProfile } from './profileMapper';
 
 export const profileRepository = {
@@ -27,11 +27,11 @@ export const profileRepository = {
   },
 
   /**
-   * Sets a new password. The backend does not ask for the current one (API_CONTRACT §4.2), so the
-   * signed-in session is the only proof. Rejects with ApiError; field errors land on `newPassword`.
+   * Sets a new password after checking the current one (POST /auth/change-password, API_CONTRACT
+   * §4.2). Rejects with ApiError; a wrong current password lands on `currentPassword`.
    */
-  async changePassword(password: string): Promise<void> {
-    const payload = await profileApi.changePassword({ password });
-    parseResponse(updateProfileResponseSchema, payload, endpoints.profile.employee);
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const payload = await profileApi.changePassword({ currentPassword, newPassword });
+    parseResponse(changePasswordResponseSchema, payload, endpoints.auth.changePassword);
   },
 };

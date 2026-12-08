@@ -37,6 +37,9 @@ export const sizes = {
   iconButton: ms(40),
   iconTile: ms(40),
   logoTile: ms(36),
+  /** Height of the logo mark inside the logo tile; the asset is 21 × 28 at @1x. */
+  logoMark: ms(28),
+  logoMarkAspectRatio: 0.75,
   avatarSm: ms(40),
   avatarMd: ms(44),
   avatarLg: ms(68),

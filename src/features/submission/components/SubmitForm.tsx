@@ -11,36 +11,42 @@ import {
   type SubmitFormValues,
 } from '../data/submitForm';
 
+export interface SubmitFormQuantityField {
+  label: string;
+  helper: string | null;
+}
+
 export interface SubmitFormProps {
   control: Control<SubmitFormInput, unknown, SubmitFormValues>;
   photoUri: string;
   photoSubtitle: string;
-  targetLabel: string;
+  orderLabel: string;
   dueLabel: string;
+  /** One per form line: the order's service lines, or the task's single count. */
+  quantityFields: readonly SubmitFormQuantityField[];
   noteMaxLength: number;
   submitError: string | null;
   isOnline: boolean;
   onChangePhoto: () => void;
-  onCompletedSubmitEditing: () => void;
-  onAcceptedSubmitEditing: () => void;
+  onQuantitySubmitEditing: (index: number) => void;
 }
 
 /**
- * M 4.3 adapted: summary tiles, the backend's fields (completed pieces, optional accepted pieces,
+ * M 4.3 adapted: summary tiles, the backend's fields (pieces per service line of the order, an
  * optional note) in place of the member table, then the attached-photo card with "Change".
  */
 export function SubmitForm({
   control,
   photoUri,
   photoSubtitle,
-  targetLabel,
+  orderLabel,
   dueLabel,
+  quantityFields,
   noteMaxLength,
   submitError,
   isOnline,
   onChangePhoto,
-  onCompletedSubmitEditing,
-  onAcceptedSubmitEditing,
+  onQuantitySubmitEditing,
 }: SubmitFormProps): JSX.Element {
   return (
     <View style={styles.content}>
@@ -49,40 +55,33 @@ export function SubmitForm({
       ) : null}
       <Card>
         <View style={styles.tiles}>
-          <StatTile label="Target" value={targetLabel} style={styles.tile} />
+          <StatTile label="Order" value={orderLabel} style={styles.tile} />
           <View style={styles.tileGap} />
           <StatTile label="Due" value={dueLabel} style={styles.tile} />
         </View>
       </Card>
       <Card>
-        <FormTextField
-          control={control}
-          name="completedQuantity"
-          label="Completed pieces"
-          placeholder="0"
-          keyboardType="number-pad"
-          valueStyle
-          maxLength={QUANTITY_MAX_DIGITS}
-          returnKeyType="next"
-          onSubmitEditing={onCompletedSubmitEditing}
-          submitBehavior="submit"
-          testID="submit-completed"
-        />
-        <FormTextField
-          control={control}
-          name="acceptedQuantity"
-          label="Accepted pieces (optional)"
-          helper="Pieces that passed the quality check, if you know it."
-          placeholder="0"
-          keyboardType="number-pad"
-          valueStyle
-          maxLength={QUANTITY_MAX_DIGITS}
-          returnKeyType="next"
-          onSubmitEditing={onAcceptedSubmitEditing}
-          submitBehavior="submit"
-          containerStyle={styles.field}
-          testID="submit-accepted"
-        />
+        {quantityFields.map((field, index) => (
+          <FormTextField
+            // The fields follow the task's order lines, which do not change while the form is open.
+            key={`line-${index}`}
+            control={control}
+            name={`lines.${index}.quantity`}
+            label={field.label}
+            helper={field.helper ?? undefined}
+            placeholder="0"
+            keyboardType="number-pad"
+            valueStyle
+            maxLength={QUANTITY_MAX_DIGITS}
+            returnKeyType="next"
+            onSubmitEditing={() => {
+              onQuantitySubmitEditing(index);
+            }}
+            submitBehavior="submit"
+            containerStyle={index > 0 ? styles.field : undefined}
+            testID={`submit-quantity-${index}`}
+          />
+        ))}
         <FormTextField
           control={control}
           name="note"

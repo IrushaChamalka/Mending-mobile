@@ -1,10 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useForm, type Control } from 'react-hook-form';
 import { BackHandler } from 'react-native';
 
-import { canSubmitTask, useTask, type Task } from '@/features/tasks';
+import { canSubmitTaskOn, useTask, WORK_UNIT, type Task } from '@/features/tasks';
 import { useIsOnline } from '@/shared/hooks/useIsOnline';
 import { useToday } from '@/shared/hooks/useToday';
 import { logger } from '@/shared/lib/logger';
@@ -13,15 +13,17 @@ import { formatCalendarDate } from '@/shared/utils/date';
 import { formatCount } from '@/shared/utils/number';
 
 import {
+  emptySubmitForm,
   NOTE_MAX_LENGTH,
   submitFormSchema,
+  totalPieces,
   type SubmitFormInput,
   type SubmitFormValues,
 } from '../data/submitForm';
 import type { SyncPillState } from '../domain/uploadRules';
 import { isCapturedPhotoUri } from '../services/photoFiles';
 import { enqueueSubmission } from '../services/uploadQueue';
-import type { TaskUploadInfo } from '../types';
+import type { SubmissionItem, TaskUploadInfo } from '../types';
 
 import { useSyncPill, useUploadInfo } from './useUploads';
 
@@ -40,13 +42,22 @@ export interface SubmissionResult {
   badge: { label: string; tone: StatusTone };
 }
 
+/** One quantity field: a service line of the task's order, or the task's single count. */
+export interface QuantityField {
+  label: string;
+  helper: string | null;
+}
+
 export interface SubmitViewModel {
   state: SubmitState;
   task: Task | null;
   photoUri: string | null;
   photoSubtitle: string;
-  targetLabel: string;
+  /** The order (or sample) number for the summary tile. */
+  orderLabel: string;
   dueLabel: string;
+  /** In the order of `lines` in the form values. */
+  quantityFields: QuantityField[];
   control: Control<SubmitFormInput, unknown, SubmitFormValues>;
   noteMaxLength: number;
   isSubmitting: boolean;
@@ -57,8 +68,8 @@ export interface SubmitViewModel {
   syncPill: SyncPillState;
   result: SubmissionResult | null;
   submit: () => void;
-  focusAccepted: () => void;
-  focusNote: () => void;
+  /** "Next" on a quantity field: the next quantity, then the note. */
+  focusAfterLine: (index: number) => void;
   changePhoto: () => void;
   takePhoto: () => void;
   goBack: () => void;
@@ -70,9 +81,37 @@ export interface SubmitViewModel {
 /** What was sent, kept so the success screen never depends on the task staying in the list. */
 interface SubmittedWork {
   submissionId: string;
-  completedQuantity: number;
+  quantity: number;
   taskTitle: string;
-  unit: string;
+}
+
+const SINGLE_COUNT_HELPER = 'Pieces finished and signed off on the tally sheet.';
+
+/** A field per service line of the order, or one field for a sample job or a single-line task. */
+function quantityFieldsFor(task: Task | null): QuantityField[] {
+  const lines = task?.workLines ?? [];
+  if (lines.length <= 1) return [{ label: 'Pieces done', helper: SINGLE_COUNT_HELPER }];
+  return lines.map((line) => ({
+    label:
+      [line.serviceName, line.garmentDescription].filter((part) => part !== null).join(' · ') ||
+      'Pieces done',
+    helper: null,
+  }));
+}
+
+/**
+ * The quantities as queue items: one per catalog line. A sample job, or an order task without
+ * catalog lines, sends its single count instead (an empty list).
+ */
+function toSubmissionItems(task: Task, values: SubmitFormValues): SubmissionItem[] {
+  if (task.type === 'SAMPLE') return [];
+  return task.workLines.map((line, index) => ({
+    serviceId: line.serviceId,
+    orderLineId: line.orderLineId,
+    serviceName: line.serviceName,
+    garmentDescription: line.garmentDescription,
+    quantity: values.lines[index]?.quantity ?? 0,
+  }));
 }
 
 /** The pill under the success mark follows the upload live, until the server confirms it. */
@@ -104,10 +143,23 @@ export function useSubmitViewModel(
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<SubmittedWork | null>(null);
   const upload = useUploadInfo(submitted?.submissionId ?? null);
-  const { control, handleSubmit, setFocus } = useForm<SubmitFormInput, unknown, SubmitFormValues>({
+  const quantityFields = quantityFieldsFor(task);
+  const lineCount = quantityFields.length;
+  const { control, handleSubmit, setFocus, getValues, reset } = useForm<
+    SubmitFormInput,
+    unknown,
+    SubmitFormValues
+  >({
     resolver: zodResolver(submitFormSchema),
-    defaultValues: { completedQuantity: '', acceptedQuantity: '', note: '' },
+    defaultValues: emptySubmitForm(lineCount),
   });
+
+  // The task can arrive after the first render (cache restore): match the fields to its lines.
+  useEffect(() => {
+    if (getValues('lines').length !== lineCount) {
+      reset({ ...emptySubmitForm(lineCount), note: getValues('note') });
+    }
+  }, [getValues, lineCount, reset]);
 
   const photoUri = photoParam && isCapturedPhotoUri(photoParam) ? photoParam : null;
   const isDone = submitted !== null;
@@ -129,7 +181,7 @@ export function useSubmitViewModel(
 
   let state: SubmitState;
   if (isDone) state = 'submitted';
-  else if (!task || !canSubmitTask(task)) state = 'unavailable';
+  else if (!task || !canSubmitTaskOn(task, today)) state = 'unavailable';
   else if (!photoUri) state = 'missingPhoto';
   else state = 'form';
 
@@ -139,21 +191,17 @@ export function useSubmitViewModel(
     setIsSubmitting(true);
     setSubmitError(null);
     try {
+      const quantity = totalPieces(values);
       const submissionId = await enqueueSubmission({
         taskId,
         taskTitle: task.title,
         taskDueDate: task.dueDate,
         photoUri,
-        completedQuantity: values.completedQuantity,
-        acceptedQuantity: values.acceptedQuantity,
+        items: toSubmissionItems(task, values),
+        quantity,
         note: values.note,
       });
-      setSubmitted({
-        submissionId,
-        completedQuantity: values.completedQuantity,
-        taskTitle: task.title,
-        unit: task.target.unit,
-      });
+      setSubmitted({ submissionId, quantity, taskTitle: task.title });
     } catch (error) {
       logger.error('A submission could not be saved on the device', error, { taskId });
       setSubmitError(SAVE_FAILED);
@@ -164,12 +212,11 @@ export function useSubmitViewModel(
   };
 
   const dueLabel = task ? formatCalendarDate(task.dueDate, today) : '';
-  const target = task?.target;
   const result: SubmissionResult | null = submitted
     ? {
         title: 'Work submitted',
         lines: [
-          `${submitted.taskTitle} · ${formatCount(submitted.completedQuantity)} ${submitted.unit}`,
+          `${submitted.taskTitle} · ${formatCount(submitted.quantity)} ${WORK_UNIT}`,
           'The tally sheet photo is attached.',
         ],
         badge: resultBadge(upload, isOnline),
@@ -181,9 +228,9 @@ export function useSubmitViewModel(
     task,
     photoUri,
     photoSubtitle: `Tally sheet · ${dueLabel}`,
-    targetLabel:
-      target && target.value > 0 ? `${formatCount(target.value)} ${target.unit}` : 'None',
+    orderLabel: task?.orderNumber ?? '—',
     dueLabel,
+    quantityFields,
     control,
     noteMaxLength: NOTE_MAX_LENGTH,
     isSubmitting,
@@ -196,11 +243,9 @@ export function useSubmitViewModel(
       // Built at press time: `save` reads a ref, which must not happen during render.
       void handleSubmit(save)();
     },
-    focusAccepted: () => {
-      setFocus('acceptedQuantity');
-    },
-    focusNote: () => {
-      setFocus('note');
+    focusAfterLine: (index) => {
+      if (index + 1 < lineCount) setFocus(`lines.${index + 1}.quantity`);
+      else setFocus('note');
     },
     changePhoto: () => {
       // Back to the photo preview, where it can be retaken.

@@ -12,13 +12,13 @@ describe('getPasswordStrength', () => {
     ['abcdef', 'six lowercase letters'],
     ['abcdefgh', 'eight lowercase letters'],
     ['abc123', 'six characters of two kinds'],
+    ['Abc123', 'six characters of three kinds: below the new 8-character minimum'],
   ])('rates %p as weak (%s)', (password) => {
     expect(getPasswordStrength(password)).toEqual({ level: 'weak', score: 1 });
   });
 
   it.each([
     ['abcd1234', 'eight characters of two kinds'],
-    ['Abc123', 'six characters of three kinds'],
     ['abcdefghijkl', 'twelve lowercase letters'],
   ])('rates %p as fair (%s)', (password) => {
     expect(getPasswordStrength(password)).toEqual({ level: 'fair', score: 2 });

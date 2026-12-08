@@ -80,14 +80,14 @@ export default function SubmitScreen(): JSX.Element {
           control={viewModel.control}
           photoUri={viewModel.photoUri}
           photoSubtitle={viewModel.photoSubtitle}
-          targetLabel={viewModel.targetLabel}
+          orderLabel={viewModel.orderLabel}
           dueLabel={viewModel.dueLabel}
+          quantityFields={viewModel.quantityFields}
           noteMaxLength={viewModel.noteMaxLength}
           submitError={viewModel.submitError}
           isOnline={viewModel.isOnline}
           onChangePhoto={viewModel.changePhoto}
-          onCompletedSubmitEditing={viewModel.focusAccepted}
-          onAcceptedSubmitEditing={viewModel.focusNote}
+          onQuantitySubmitEditing={viewModel.focusAfterLine}
         />
       </Screen>
     );
@@ -107,7 +107,7 @@ export default function SubmitScreen(): JSX.Element {
         <EmptyState
           icon="slash"
           title="This task can't take a submission"
-          body="It may already be submitted, reviewed or no longer assigned to you."
+          body="It may already be submitted or reviewed, no longer assigned to you, or not due until a later day."
           actionLabel="Back"
           actionVariant="outline"
           onAction={viewModel.goBack}

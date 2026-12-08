@@ -65,7 +65,7 @@ describe('useNewPasswordViewModel', () => {
 
   it('rates the new password as it is typed', async () => {
     await renderSheet();
-    expect(screen.getByText('Use at least 6 characters.')).toBeTruthy();
+    expect(screen.getByText('Use at least 8 characters.')).toBeTruthy();
 
     await fireEvent.changeText(screen.getByTestId('new-password-input'), 'Kasun@2026');
 

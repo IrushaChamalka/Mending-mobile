@@ -10,6 +10,8 @@ import type { ProgressCounts } from '../domain/taskRules';
 import type { TaskReview } from '../types';
 
 export interface TaskFact {
+  /** List key when labels can repeat; defaults to the label. */
+  id?: string;
   label: string;
   value: string;
   /** Red value, e.g. an overdue due date. */
@@ -17,20 +19,21 @@ export interface TaskFact {
 }
 
 export interface TaskFactsCardProps {
-  /** "Mending · 120 garments". */
+  /** "Mending". */
   title: string;
   facts: readonly TaskFact[];
+  testID?: string;
 }
 
 /** The work and its label / value rows (E 3.2): Location, Due, Style, Sizes. */
-export function TaskFactsCard({ title, facts }: TaskFactsCardProps): JSX.Element {
+export function TaskFactsCard({ title, facts, testID }: TaskFactsCardProps): JSX.Element {
   return (
-    <Card>
+    <Card testID={testID}>
       <AppText variant="heading" style={styles.factsTitle}>
         {title}
       </AppText>
       {facts.map((fact) => (
-        <View key={fact.label} style={styles.factRow}>
+        <View key={fact.id ?? fact.label} style={styles.factRow}>
           <AppText variant="body" color="textSecondary">
             {fact.label}
           </AppText>
@@ -90,15 +93,19 @@ function countLabel(value: number | null): string {
   return value === null ? '–' : formatCount(value);
 }
 
-/** "My progress" (E 3.2): reported, accepted and not-accepted pieces. */
+/**
+ * "My progress" (E 3.2): submitted and approved pieces. Done is hidden after review, because the
+ * review replaces the submitted count; the designed Rework and Rejected tiles have no data.
+ */
 export function TaskProgressTiles({ counts }: TaskProgressTilesProps): JSX.Element {
   return (
     <View>
       <SectionHeader title="My progress" style={styles.progressTitle} />
       <View style={styles.tiles}>
-        <StatTile label="Done" value={countLabel(counts.done)} tone="brand" size="md" />
+        {counts.done === null ? null : (
+          <StatTile label="Done" value={countLabel(counts.done)} tone="brand" size="md" />
+        )}
         <StatTile label="Accepted" value={countLabel(counts.accepted)} tone="success" size="md" />
-        <StatTile label="Rejected" value={countLabel(counts.rejected)} tone="danger" size="md" />
       </View>
     </View>
   );
@@ -110,14 +117,12 @@ export interface TaskReviewNoticeProps {
 
 /** The supervisor's review: how many pieces were accepted, and their note. */
 export function TaskReviewNotice({ review }: TaskReviewNoticeProps): JSX.Element {
-  const allAccepted = review.acceptedQuantity >= review.completedQuantity;
-  const summary = allAccepted
-    ? `All ${formatCount(review.completedQuantity)} pieces accepted.`
-    : `${formatCount(review.acceptedQuantity)} of ${formatCount(review.completedQuantity)} pieces accepted.`;
+  const count = review.acceptedQuantity;
+  const summary = `${formatCount(count)} ${count === 1 ? 'piece' : 'pieces'} accepted.`;
   return (
     <Banner
-      tone={allAccepted ? 'success' : 'warning'}
-      icon={allAccepted ? 'check' : 'alert-circle'}
+      tone="success"
+      icon="check"
       title="Reviewed by your supervisor"
       message={review.notes ? `${summary}\n${review.notes}` : summary}
     />

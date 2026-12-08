@@ -90,8 +90,15 @@ function completeItem(item: UploadQueueItem, photoUrl: string): void {
   const syncedAt = new Date().toISOString();
   deleteQueuedPhoto(item.photoName);
   markTaskSubmitted(queryClient, item.taskId, {
-    completedQuantity: item.completedQuantity,
-    acceptedQuantity: item.acceptedQuantity,
+    quantity: item.quantity,
+    items: item.items
+      .filter((line) => line.quantity > 0)
+      .map((line) => ({
+        orderLineId: line.orderLineId,
+        serviceName: line.serviceName,
+        garmentDescription: line.garmentDescription,
+        quantity: line.quantity,
+      })),
     note: item.note,
     photoUrl,
     submittedAt: syncedAt,
@@ -173,12 +180,7 @@ async function uploadItem(item: UploadQueueItem): Promise<void> {
     setProgress(item.id, PHOTO_PROGRESS_SHARE);
     await submissionRepository.submitWork(
       item.taskId,
-      {
-        completedQuantity: item.completedQuantity,
-        acceptedQuantity: item.acceptedQuantity,
-        note: item.note,
-        photoUrl,
-      },
+      { items: item.items, quantity: item.quantity, note: item.note, photoUrl },
       { signal: controller.signal },
     );
     completeItem(item, photoUrl);
@@ -270,8 +272,8 @@ export async function enqueueSubmission(input: SubmissionInput): Promise<string>
     taskDueDate: input.taskDueDate,
     photoName,
     photoUrl: null,
-    completedQuantity: input.completedQuantity,
-    acceptedQuantity: input.acceptedQuantity,
+    items: input.items,
+    quantity: input.quantity,
     note: input.note,
     createdAt: new Date().toISOString(),
     status: 'queued',

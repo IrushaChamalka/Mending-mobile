@@ -19,8 +19,9 @@ export interface ChangePasswordViewModel {
   control: Control<ChangePasswordFormValues>;
   /** For the meter under the new password; null while it is empty. */
   strength: PasswordStrength | null;
-  /** Validates both fields and saves. Ignored while a save is running. */
+  /** Validates the fields and saves. Ignored while a save is running. */
   submit: () => void;
+  focusNew: () => void;
   focusConfirm: () => void;
   isSubmitting: boolean;
   /** Offline, session ended, server error… Field errors show on the fields instead. */
@@ -36,20 +37,21 @@ function goBack(): void {
 }
 
 /**
- * Change password from the profile, against the real backend (PATCH /employee/profile with only
- * `password`). The session stays signed in; success shows a toast and returns to the profile.
+ * Change password from the profile, against the real backend (POST /auth/change-password with the
+ * current and the new password). The session stays signed in; success shows a toast and returns to
+ * the profile. A wrong current password is a field error, never a sign-out.
  */
 export function useChangePasswordViewModel(): ChangePasswordViewModel {
   const syncPill = useSyncPill();
   const { control, handleSubmit, setError, setFocus } = useForm<ChangePasswordFormValues>({
     resolver: zodResolver(changePasswordFormSchema),
-    defaultValues: { newPassword: '', confirmPassword: '' },
+    defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
   });
   const newPassword = useWatch({ control, name: 'newPassword' });
 
   const save = useMutation({
     mutationFn: (values: ChangePasswordFormValues) =>
-      profileRepository.changePassword(values.newPassword),
+      profileRepository.changePassword(values.currentPassword, values.newPassword),
     // Fail fast with the offline message: a password change is not queued for later.
     networkMode: 'always',
     onSuccess: () => {
@@ -58,8 +60,13 @@ export function useChangePasswordViewModel(): ChangePasswordViewModel {
       goBack();
     },
     onError: (error) => {
-      const message = toApiError(error).fieldErrors.newPassword;
-      if (message) setError('newPassword', { type: 'server', message });
+      const { fieldErrors } = toApiError(error);
+      if (fieldErrors.currentPassword) {
+        setError('currentPassword', { type: 'server', message: fieldErrors.currentPassword });
+      }
+      if (fieldErrors.newPassword) {
+        setError('newPassword', { type: 'server', message: fieldErrors.newPassword });
+      }
     },
   });
 
@@ -73,6 +80,9 @@ export function useChangePasswordViewModel(): ChangePasswordViewModel {
     strength: getPasswordStrength(newPassword),
     submit: () => {
       void submitForm();
+    },
+    focusNew: () => {
+      setFocus('newPassword');
     },
     focusConfirm: () => {
       setFocus('confirmPassword');

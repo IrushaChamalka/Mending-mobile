@@ -7,9 +7,25 @@ export const photoUploadResponseSchema = z.object({
   url: z.string().min(1),
 });
 
-/** Body of POST …/submit-work (backend SubmitDailyWorkDto). Unknown properties are rejected. */
+/** One row of submit-work `items` (backend SubmitWorkCatalogItemDto). */
+export interface SubmitWorkItemDto {
+  /** UUID v4 of the catalog service. */
+  serviceId: string;
+  /** The order line; leaving it out makes the backend add the service to the order. */
+  orderLineId?: string;
+  garmentDescription?: string;
+  /** Whole number ≥ 0. */
+  acceptedQuantity: number;
+  notes?: string;
+}
+
+/**
+ * Body of POST …/submit-work (backend SubmitDailyWorkDto, 38cf43c). Unknown properties are
+ * rejected, so `completedQuantity` must never be sent. ORDER tasks send `items` (their sum must be
+ * above 0); `acceptedQuantity` is the single count of a sample job, whose submission ignores items.
+ */
 export interface SubmitWorkRequestDto {
-  completedQuantity: number;
+  items?: SubmitWorkItemDto[];
   acceptedQuantity?: number;
   /** The URL from the photo upload. */
   customerSignatureUrl?: string;

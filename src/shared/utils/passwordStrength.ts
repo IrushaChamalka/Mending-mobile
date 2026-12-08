@@ -1,10 +1,11 @@
 /**
  * Password rules shared by the reset flow (auth) and the change-password screen (profile).
  *
- * The backend only enforces a minimum length (MobileLoginDto and UpdateUserDto: 6 characters). The
+ * The backend only enforces a minimum length for a new password: 8 characters in ChangePasswordDto
+ * and FirstTimePasswordDto (sign-in still accepts the 6-character passwords issued before). The
  * strength meter is advice on top of that: it never blocks a password the backend accepts.
  */
-export const PASSWORD_MIN_LENGTH = 6;
+export const PASSWORD_MIN_LENGTH = 8;
 
 /** The four steps of the E 1.6 meter, weakest first. */
 export type PasswordStrengthLevel = 'weak' | 'fair' | 'strong' | 'veryStrong';

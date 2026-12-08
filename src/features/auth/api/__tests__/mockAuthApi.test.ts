@@ -82,3 +82,69 @@ describe('mock accounts', () => {
     expect(findMockAccountByPhone('user00006')).toBeUndefined();
   });
 });
+
+describe('mockAuthApi.setFirstPassword', () => {
+  const temporary = { phone: '+94712345674', password: 'temp1234' };
+
+  it('flags the account on its temporary password, then clears the flag once replaced', async () => {
+    const first = mobileLoginResponseSchema.parse(await afterDelay(mockAuthApi.login(temporary)));
+    expect(first.mustChangePassword).toBe(true);
+
+    await expect(
+      afterDelay(
+        mockAuthApi.setFirstPassword({
+          phoneOrUserId: temporary.phone,
+          temporaryPassword: temporary.password,
+          newPassword: temporary.password,
+        }),
+      ),
+    ).rejects.toMatchObject({
+      type: 'validation',
+      status: 403,
+      fieldErrors: { newPassword: 'New password cannot be identical to the temporary password.' },
+    });
+
+    const set = mobileLoginResponseSchema.parse(
+      await afterDelay(
+        mockAuthApi.setFirstPassword({
+          phoneOrUserId: temporary.phone,
+          temporaryPassword: temporary.password,
+          newPassword: 'Ruwan@2026',
+        }),
+      ),
+    );
+    expect(set.mustChangePassword).toBe(false);
+
+    const again = mobileLoginResponseSchema.parse(
+      await afterDelay(mockAuthApi.login({ phone: temporary.phone, password: 'Ruwan@2026' })),
+    );
+    expect(again.mustChangePassword).toBe(false);
+  });
+
+  it('refuses an account whose password is already set', async () => {
+    await expect(
+      afterDelay(
+        mockAuthApi.setFirstPassword({
+          phoneOrUserId: '+94771234567',
+          temporaryPassword: 'secret1',
+          newPassword: 'Kasun@2026',
+        }),
+      ),
+    ).rejects.toMatchObject({ type: 'forbidden', status: 403 });
+  });
+
+  it('mirrors the 8-character minimum on the new-password field', async () => {
+    await expect(
+      afterDelay(
+        mockAuthApi.setFirstPassword({
+          phoneOrUserId: '+94712345674',
+          temporaryPassword: 'temp123',
+          newPassword: 'short',
+        }),
+      ),
+    ).rejects.toMatchObject({
+      type: 'validation',
+      fieldErrors: { newPassword: 'New password must be at least 8 characters long' },
+    });
+  });
+});

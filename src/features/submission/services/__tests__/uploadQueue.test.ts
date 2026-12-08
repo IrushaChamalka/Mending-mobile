@@ -95,8 +95,23 @@ const INPUT: SubmissionInput = {
   taskTitle: "Men's Formal Shirts",
   taskDueDate: '2026-10-22',
   photoUri: 'file:///cache/ImageManipulator/compressed.jpg',
-  completedQuantity: 120,
-  acceptedQuantity: 118,
+  items: [
+    {
+      serviceId: 'svc-mend',
+      orderLineId: 'line-1',
+      serviceName: 'Mending',
+      garmentDescription: "Men's Formal Shirts",
+      quantity: 118,
+    },
+    {
+      serviceId: 'svc-rework',
+      orderLineId: 'line-2',
+      serviceName: 'Rework',
+      garmentDescription: "Men's Formal Shirts",
+      quantity: 0,
+    },
+  ],
+  quantity: 118,
   note: 'Two collars re-stitched.',
 };
 
@@ -181,7 +196,7 @@ describe('enqueueSubmission', () => {
     );
     expect(submitWork).toHaveBeenCalledWith(
       'task-1',
-      { completedQuantity: 120, acceptedQuantity: 118, note: INPUT.note, photoUrl: PHOTO_URL },
+      { items: INPUT.items, quantity: 118, note: INPUT.note, photoUrl: PHOTO_URL },
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(items()).toEqual([]);
@@ -194,9 +209,17 @@ describe('enqueueSubmission', () => {
     await processUploadQueue();
 
     expect(deleteQueuedPhoto).toHaveBeenCalledWith('sub-1.jpg');
+    // Lines left at zero were not sent, so the task shows only the line with pieces.
     expect(markTaskSubmitted).toHaveBeenCalledWith(queryClient, 'task-1', {
-      completedQuantity: 120,
-      acceptedQuantity: 118,
+      quantity: 118,
+      items: [
+        {
+          orderLineId: 'line-1',
+          serviceName: 'Mending',
+          garmentDescription: "Men's Formal Shirts",
+          quantity: 118,
+        },
+      ],
       note: INPUT.note,
       photoUrl: PHOTO_URL,
       submittedAt: new Date(NOW).toISOString(),
