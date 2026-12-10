@@ -12,7 +12,13 @@ import type { LoginNotice, SignOutReason } from '../types';
 
 import { useSignOutReason } from './useSession';
 
-const SESSION_ENDED_MESSAGE = 'Your session has ended. Please sign in again.';
+/** Why the sign-in screen opened on its own, when the session ended without the user. */
+const SESSION_END_MESSAGES: Partial<Record<SignOutReason, string>> = {
+  expired: 'Your session has ended. Please sign in again.',
+  inactive: 'Your account is inactive. Please contact your supervisor.',
+  passwordReset:
+    'Your password was reset. Sign in with the temporary password from your admin, then choose a new one.',
+};
 const NOTICE_MESSAGES: Record<LoginNotice, string> = {
   passwordChanged: 'Password changed. Sign in with your new password.',
 };
@@ -29,7 +35,7 @@ function isLoginNotice(value: string | undefined): value is LoginNotice {
 /** The blue notice: a finished password reset (route param) wins over an expired session. */
 function noticeFor(notice: string | undefined, signOutReason: SignOutReason | null): string | null {
   if (isLoginNotice(notice)) return NOTICE_MESSAGES[notice];
-  return signOutReason === 'expired' ? SESSION_ENDED_MESSAGE : null;
+  return signOutReason ? (SESSION_END_MESSAGES[signOutReason] ?? null) : null;
 }
 
 export interface LoginViewModel {

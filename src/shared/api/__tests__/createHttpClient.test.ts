@@ -60,6 +60,7 @@ function bridgeWithToken(initial: string | null): HttpAuthBridge & {
   setToken(token: string | null): void;
   refreshAccessToken: jest.Mock<Promise<string | null>, []>;
   onSessionExpired: jest.Mock<void, []>;
+  onSessionBlocked: jest.Mock;
 } {
   let token = initial;
   return {
@@ -69,6 +70,9 @@ function bridgeWithToken(initial: string | null): HttpAuthBridge & {
     },
     refreshAccessToken: jest.fn(() => Promise.resolve(null)),
     onSessionExpired: jest.fn(() => {
+      token = null;
+    }),
+    onSessionBlocked: jest.fn(() => {
       token = null;
     }),
   };
@@ -160,6 +164,40 @@ describe('createHttpClient', () => {
     expect(bridge.refreshAccessToken).toHaveBeenCalledTimes(1);
     expect(bridge.onSessionExpired).toHaveBeenCalledTimes(1);
     expect(server.requests).toHaveLength(2);
+  });
+
+  it.each([
+    ['Account is deactivated. Please contact your administrator.', 'accountInactive'],
+    ['Password change required before accessing this resource.', 'passwordChangeRequired'],
+  ])('ends the session for a 403 that blocks it: %s', async (message, reason) => {
+    const server = fakeServer(() => failure(403, message));
+    const bridge = bridgeWithToken('T1');
+    const client = createHttpClient({
+      baseURL: 'https://api.test',
+      adapter: server.adapter,
+      getAuthBridge: () => bridge,
+    });
+
+    await expect(client.get('/api/v1/orders/my-tasks')).rejects.toMatchObject({
+      type: 'forbidden',
+    });
+    expect(bridge.onSessionBlocked).toHaveBeenCalledWith(reason);
+    expect(bridge.onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('keeps the session for an ordinary 403', async () => {
+    const server = fakeServer(() =>
+      failure(403, 'You are not authorized to accept this assignment'),
+    );
+    const bridge = bridgeWithToken('T1');
+    const client = createHttpClient({
+      baseURL: 'https://api.test',
+      adapter: server.adapter,
+      getAuthBridge: () => bridge,
+    });
+
+    await expect(client.get('/a')).rejects.toMatchObject({ type: 'forbidden' });
+    expect(bridge.onSessionBlocked).not.toHaveBeenCalled();
   });
 
   it('retries once with the renewed token', async () => {

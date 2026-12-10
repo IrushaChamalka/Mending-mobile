@@ -27,10 +27,18 @@ export interface ChangePasswordRequestDto {
 }
 
 /**
- * `data` of POST /api/v1/auth/change-password. The backend answers `{ message }` only, and its
- * ResponseInterceptor moves a lone `message` into the envelope, so `data` is null.
+ * `data` of POST /api/v1/auth/change-password. Since backend 83d287c it carries a fresh 7-day token
+ * (`{ accessToken, tokenType, expiresIn, mustChangePassword: false }`; the interceptor lifts the
+ * message out). Before that, `data` was null, which is still accepted.
  */
-export const changePasswordResponseSchema = z.object({ message: z.string().optional() }).nullable();
+export const changePasswordResponseSchema = z
+  .object({
+    accessToken: z.string().min(1).optional(),
+    tokenType: z.string().optional(),
+    expiresIn: z.string().optional(),
+    mustChangePassword: z.boolean().optional(),
+  })
+  .nullable();
 
 /** ChangePasswordDto validation messages mapped to the change-password form fields. */
 export const changePasswordFieldErrorMap: FieldErrorMap = {

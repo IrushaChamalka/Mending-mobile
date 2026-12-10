@@ -70,7 +70,18 @@ describe('earningsRepository.fetchSalary', () => {
     expect(salary.allowances).toEqual({ totalGiven: 3000, pendingCount: 1 });
   });
 
-  it('keeps rows whose price the admin hides, without an amount', async () => {
+  it('shows reviewed amounts even when the task hid its prices (backend 83d287c)', async () => {
+    getSalary.mockResolvedValue({
+      salarySummary: SUMMARY,
+      acceptedAssignments: [makeSalaryAssignmentDto({ showPriceOnMobile: false })],
+      payments: [],
+    });
+
+    const salary = await earningsRepository.fetchSalary();
+    expect(salary.approved[0]?.amount).toBe(3420);
+  });
+
+  it('keeps rows an older backend sends without an amount', async () => {
     getSalary.mockResolvedValue({
       salarySummary: SUMMARY,
       acceptedAssignments: [

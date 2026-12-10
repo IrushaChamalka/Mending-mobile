@@ -28,10 +28,16 @@ export const profileRepository = {
 
   /**
    * Sets a new password after checking the current one (POST /auth/change-password, API_CONTRACT
-   * §4.2). Rejects with ApiError; a wrong current password lands on `currentPassword`.
+   * §4.2). Resolves to the fresh access token the backend returns, or null when it sends none.
+   * Rejects with ApiError; a wrong current password lands on `currentPassword`.
    */
-  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  async changePassword(currentPassword: string, newPassword: string): Promise<string | null> {
     const payload = await profileApi.changePassword({ currentPassword, newPassword });
-    parseResponse(changePasswordResponseSchema, payload, endpoints.auth.changePassword);
+    const response = parseResponse(
+      changePasswordResponseSchema,
+      payload,
+      endpoints.auth.changePassword,
+    );
+    return response?.accessToken ?? null;
   },
 };

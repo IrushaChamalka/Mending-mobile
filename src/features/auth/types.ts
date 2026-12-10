@@ -15,8 +15,11 @@ export interface SessionUser {
 
 export type AuthStatus = 'restoring' | 'signedOut' | 'signedIn';
 
-/** Why the last session ended: the user signed out, the server rejected the token, or the saved token was unreadable. */
-export type SignOutReason = 'signedOut' | 'expired' | 'invalid';
+/**
+ * Why the last session ended: the user signed out, the server rejected the token, the saved token
+ * was unreadable, the account was deactivated, or an admin reset the password (it must be set again).
+ */
+export type SignOutReason = 'signedOut' | 'expired' | 'invalid' | 'inactive' | 'passwordReset';
 
 /** What the sign-in form collects. `phone` is what follows the +94 prefix, or an employee ID or email. */
 export interface LoginCredentials {

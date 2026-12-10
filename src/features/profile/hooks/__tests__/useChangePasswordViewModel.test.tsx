@@ -28,6 +28,7 @@ jest.mock('@/features/submission', () => ({
   useSyncPill: () => ({ status: 'synced', pendingCount: 0, failedCount: 0 }),
 }));
 jest.mock('@/shared/lib/logger', () => ({ logger: { breadcrumb: jest.fn() } }));
+jest.mock('@/features/auth', () => ({ adoptAccessToken: jest.fn(() => Promise.resolve(true)) }));
 jest.mock('../../data/profileRepository', () => ({
   profileRepository: { changePassword: jest.fn() },
 }));
@@ -93,7 +94,7 @@ describe('useChangePasswordViewModel', () => {
   });
 
   it('saves the new password, confirms with a toast and goes back', async () => {
-    changePassword.mockResolvedValue(undefined);
+    changePassword.mockResolvedValue(null);
     await render(<ChangePasswordForm />, { wrapper: makeWrapper() });
 
     await typeAndSave('Kasun@2026');
@@ -108,7 +109,7 @@ describe('useChangePasswordViewModel', () => {
 
   it('returns to the profile when there is no screen to go back to', async () => {
     mockRouter.canGoBack = false;
-    changePassword.mockResolvedValue(undefined);
+    changePassword.mockResolvedValue(null);
     await render(<ChangePasswordForm />, { wrapper: makeWrapper() });
 
     await typeAndSave('Kasun@2026');

@@ -1,5 +1,10 @@
 /** Mock profile api for EXPO_PUBLIC_USE_MOCK_API=true: the signed-in mock account as a profile DTO. */
-import { getMockAccount, getSessionUser, type UserRole } from '@/features/auth';
+import {
+  createMockAccessToken,
+  getMockAccount,
+  getSessionUser,
+  type UserRole,
+} from '@/features/auth';
 import { endpoints } from '@/shared/api/endpoints';
 import { mockApiError, mockDelay } from '@/shared/api/mock';
 
@@ -71,7 +76,15 @@ export const mockProfileApi: ProfileApi = {
         CHANGE_PASSWORD_ERRORS,
       );
     }
-    // The backend answers { message } only; its response interceptor makes `data` null.
-    return null;
+    // Backend 83d287c answers with a fresh token; the interceptor lifts the message out.
+    const user = getSessionUser();
+    const account = user?.employeeId ? getMockAccount(user.employeeId) : undefined;
+    if (!account) return null;
+    return {
+      accessToken: createMockAccessToken(account),
+      tokenType: 'Bearer',
+      expiresIn: '7d',
+      mustChangePassword: false,
+    };
   },
 };

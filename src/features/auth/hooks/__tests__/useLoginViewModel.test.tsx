@@ -167,4 +167,16 @@ describe('useLoginViewModel', () => {
     // The form forgets the temporary password; the session service holds it for the next step.
     expect(screen.getByTestId('login-password').props.value).toBe('');
   });
+
+  it.each([
+    ['inactive', 'Your account is inactive. Please contact your supervisor.'],
+    [
+      'passwordReset',
+      'Your password was reset. Sign in with the temporary password from your admin, then choose a new one.',
+    ],
+  ] as const)('explains a session the server ended: %s', async (reason, message) => {
+    mockState.signOutReason = reason;
+    const result = await renderViewModel();
+    expect(result.current.noticeMessage).toBe(message);
+  });
 });

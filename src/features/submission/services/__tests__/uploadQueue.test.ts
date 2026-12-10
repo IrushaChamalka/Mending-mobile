@@ -309,6 +309,35 @@ describe('processUploadQueue', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  it('treats "already submitted" (409) as done: a retry after a lost response', async () => {
+    const message = 'Work has already been submitted for this assignment and is awaiting review.';
+    submitWork.mockRejectedValueOnce(
+      new ApiError({ type: 'validation', status: 409, message, serverMessages: [message] }),
+    );
+
+    await enqueueSubmission(INPUT);
+    await processUploadQueue();
+
+    expect(items()).toEqual([]);
+    expect(markTaskSubmitted).not.toHaveBeenCalled();
+    expect(invalidateTaskList).toHaveBeenCalledWith(queryClient);
+  });
+
+  it('fails at once on any other conflict, keeping the backend message', async () => {
+    const message = 'This assignment must be accepted before submitting work.';
+    submitWork.mockRejectedValueOnce(
+      new ApiError({ type: 'validation', status: 409, message, serverMessages: [message] }),
+    );
+
+    await enqueueSubmission(INPUT);
+    await processUploadQueue();
+
+    expect(items()[0]).toMatchObject({
+      status: 'failed',
+      lastError: { message, retryable: false },
+    });
+  });
+
   it('skips the photo on the next attempt once it has uploaded (API_CONTRACT Gap 7)', async () => {
     submitWork.mockRejectedValueOnce(serverError());
     await enqueueSubmission(INPUT);

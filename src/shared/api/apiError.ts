@@ -207,6 +207,29 @@ export function apiErrorFromResponse(
   });
 }
 
+/**
+ * Why a `403` means the session can no longer be used (backend 83d287c): the account was
+ * deactivated, or an admin reset the password and the account must set a new one. The backend's
+ * error filter drops the `code` field, so the messages are what identify them.
+ */
+export type SessionBlockReason = 'accountInactive' | 'passwordChangeRequired';
+
+const SESSION_BLOCK_MESSAGES: Readonly<Record<string, SessionBlockReason>> = {
+  'Account is deactivated': 'accountInactive',
+  'Password change required': 'passwordChangeRequired',
+};
+
+/** The reason a `403` ended the session, or null for an ordinary permission error. */
+export function sessionBlockReason(error: ApiError): SessionBlockReason | null {
+  if (error.type !== 'forbidden') return null;
+  for (const message of error.serverMessages) {
+    for (const [prefix, reason] of Object.entries(SESSION_BLOCK_MESSAGES)) {
+      if (message.startsWith(prefix)) return reason;
+    }
+  }
+  return null;
+}
+
 /** Builds the ApiError for a request that never got an HTTP response. */
 export function apiErrorFromTransport(
   type: 'network' | 'timeout' | 'cancelled',

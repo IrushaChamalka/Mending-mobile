@@ -48,6 +48,22 @@ export function decideAfterFailure(
   return { kind: 'retry', attempts: nextAttempts, delayMs: retryDelayMs(nextAttempts) };
 }
 
+const ALREADY_SUBMITTED_MESSAGE = 'Work has already been submitted';
+
+/**
+ * submit-work refuses a task that is already SUBMITTED with `409` (backend 83d287c). For a retry
+ * (the first response was lost) that means the work is recorded: the queue treats it as done.
+ */
+export function isAlreadySubmitted(error: {
+  status: number | null;
+  serverMessages: readonly string[];
+}): boolean {
+  return (
+    error.status === 409 &&
+    error.serverMessages.some((message) => message.startsWith(ALREADY_SUBMITTED_MESSAGE))
+  );
+}
+
 /** The signed-in user's items. Other users' items wait on the device until they sign in again. */
 export function ownUploads(
   items: readonly UploadQueueItem[],

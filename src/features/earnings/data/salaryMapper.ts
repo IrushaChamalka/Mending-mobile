@@ -34,8 +34,12 @@ function toPaymentType(value: string | undefined): SalaryPaymentType {
   return PAYMENT_TYPES.find((type) => type === value) ?? 'OTHER';
 }
 
+/**
+ * Since backend 83d287c reviewed rows always carry their rate and amount, even with
+ * `showPriceOnMobile: false` (that flag now hides prices on open tasks only). A null amount, from
+ * an older backend, still shows as hidden.
+ */
 export function toApprovedEarning(dto: SalaryAssignmentDto): ApprovedEarning {
-  const hidden = dto.showPriceOnMobile === false;
   return {
     id: dto.assignmentItemId ?? dto.assignmentId,
     assignmentId: dto.assignmentId,
@@ -43,7 +47,7 @@ export function toApprovedEarning(dto: SalaryAssignmentDto): ApprovedEarning {
     serviceName: textOrNull(dto.serviceName),
     date: toCalendarDate(dto.assignmentDate),
     acceptedQuantity: dto.acceptedQuantity,
-    amount: hidden ? null : (dto.earnedAmount ?? null),
+    amount: dto.earnedAmount ?? null,
   };
 }
 

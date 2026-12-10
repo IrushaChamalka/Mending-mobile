@@ -4,6 +4,7 @@ import { encodeBase64Url } from '@/shared/utils/base64';
 import { authRepository } from '../../data/authRepository';
 import { useSessionStore } from '../../store/sessionStore';
 import {
+  adoptAccessToken,
   cancelPendingPasswordChange,
   completeFirstPassword,
   hasPendingPasswordChange,
@@ -30,11 +31,11 @@ jest.mock('@/shared/lib/logger', () => ({
 const login = jest.mocked(authRepository.login);
 const setFirstPassword = jest.mocked(authRepository.setFirstPassword);
 
-function makeToken(): string {
+function makeToken(sub = 'user-uuid'): string {
   const header = encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = encodeBase64Url(
     JSON.stringify({
-      sub: 'user-uuid',
+      sub,
       role: 'EMPLOYEE',
       userId: 'user00007',
       phone: '0712345674',
@@ -100,5 +101,31 @@ describe('signing in with a temporary password', () => {
       status: 'signedIn',
     });
     expect(hasPendingPasswordChange()).toBe(false);
+  });
+});
+
+describe('adoptAccessToken (the token change-password returns)', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+    useSessionStore.setState({ user: null, status: 'signedOut' });
+  });
+
+  it('takes a fresh token for the signed-in user', async () => {
+    login.mockResolvedValue({ accessToken: makeToken(), mustChangePassword: false });
+    await signIn({ phone: '771234567', password: 'secret1' });
+    jest.mocked(writeAccessToken).mockClear();
+
+    await expect(adoptAccessToken(makeToken())).resolves.toBe(true);
+    expect(writeAccessToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a token for someone else, or when nobody is signed in', async () => {
+    await expect(adoptAccessToken(makeToken())).resolves.toBe(false);
+
+    login.mockResolvedValue({ accessToken: makeToken(), mustChangePassword: false });
+    await signIn({ phone: '771234567', password: 'secret1' });
+    jest.mocked(writeAccessToken).mockClear();
+    await expect(adoptAccessToken(makeToken('someone-else'))).resolves.toBe(false);
+    expect(writeAccessToken).not.toHaveBeenCalled();
   });
 });

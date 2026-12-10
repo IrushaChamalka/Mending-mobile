@@ -155,7 +155,7 @@ function findAccount(phoneOrUserId: string): MockAccount | undefined {
 }
 
 /** An unsigned token with the claims the backend signs, so the session code can read it. */
-function createMockAccessToken(account: MockAccount): string {
+export function createMockAccessToken(account: MockAccount): string {
   const issuedAt = Math.floor(Date.now() / 1000);
   const header = encodeBase64Url(JSON.stringify({ alg: 'none', typ: 'JWT' }));
   const payload = encodeBase64Url(

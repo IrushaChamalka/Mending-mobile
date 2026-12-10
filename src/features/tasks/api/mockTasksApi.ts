@@ -586,6 +586,18 @@ export function recordMockSubmission(
       { method: 'POST', url },
     );
   }
+  if (task.status !== 'ACCEPTED' && task.status !== 'IN_PROGRESS') {
+    const conflicts: Partial<Record<MyTaskDto['status'], string>> = {
+      ASSIGNED: 'This assignment must be accepted before submitting work.',
+      SUBMITTED: 'Work has already been submitted for this assignment and is awaiting review.',
+      REVIEWED: 'This assignment has already been reviewed and approved. It cannot be resubmitted.',
+    };
+    throw mockApiError(
+      409,
+      conflicts[task.status] ?? `Cannot submit work for an assignment with status ${task.status}.`,
+      { method: 'POST', url },
+    );
+  }
   if (task.taskType === 'SAMPLE') {
     const total = submission.acceptedQuantity ?? 0;
     allocateSampleLines(task, total);

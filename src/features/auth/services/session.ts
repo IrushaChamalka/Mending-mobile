@@ -87,6 +87,25 @@ export async function endSession(reason: SignOutReason): Promise<void> {
   }
 }
 
+/**
+ * Replaces the session's token with a fresh one for the same user, e.g. the one change-password
+ * returns. A token for someone else, or one that cannot be read, is ignored. Resolves to whether
+ * it was taken.
+ */
+export async function adoptAccessToken(token: string): Promise<boolean> {
+  const claims = decodeAccessToken(token);
+  const user = useSessionStore.getState().user;
+  if (!claims || !user || claims.sub !== user.id || accessToken === null) return false;
+  try {
+    await writeAccessToken(token);
+  } catch (error) {
+    logger.warn('Could not save the renewed session', { error });
+    return false;
+  }
+  accessToken = token;
+  return true;
+}
+
 /** Starts a session with a token from the login endpoint. */
 async function startSession(token: string): Promise<SessionUser> {
   const claims = decodeAccessToken(token);
@@ -159,6 +178,10 @@ export function initializeSession(): Promise<void> {
       refreshAccessToken: () => Promise.resolve(null),
       onSessionExpired: () => {
         void endSession('expired');
+      },
+      // A 403 that blocks the whole session (backend 83d287c): deactivated, or password reset by an admin.
+      onSessionBlocked: (reason) => {
+        void endSession(reason === 'accountInactive' ? 'inactive' : 'passwordReset');
       },
     });
     await restoreSession();

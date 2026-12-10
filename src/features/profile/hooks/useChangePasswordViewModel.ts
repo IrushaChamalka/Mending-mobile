@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useForm, useWatch, type Control } from 'react-hook-form';
 import Toast from 'react-native-toast-message';
 
+import { adoptAccessToken } from '@/features/auth';
 import { useSyncPill, type SyncPillState } from '@/features/submission';
 import { toApiError } from '@/shared/api/apiError';
 import { logger } from '@/shared/lib/logger';
@@ -54,7 +55,9 @@ export function useChangePasswordViewModel(): ChangePasswordViewModel {
       profileRepository.changePassword(values.currentPassword, values.newPassword),
     // Fail fast with the offline message: a password change is not queued for later.
     networkMode: 'always',
-    onSuccess: () => {
+    onSuccess: (token) => {
+      // The renewed token restarts the 7-day session; the old one keeps working if this fails.
+      if (token) void adoptAccessToken(token);
       logger.breadcrumb('password_changed');
       Toast.show({ type: 'success', text1: 'Password changed.' });
       goBack();

@@ -13,9 +13,11 @@ import {
   ApiError,
   apiErrorFromResponse,
   apiErrorFromTransport,
+  sessionBlockReason,
   unexpectedResponseError,
   type ApiRequestInfo,
   type FieldErrorMap,
+  type SessionBlockReason,
 } from './apiError';
 import { toEndpointTemplate } from './endpoints';
 
@@ -30,6 +32,11 @@ export interface HttpAuthBridge {
   refreshAccessToken(): Promise<string | null>;
   /** Called once when a 401 could not be recovered. Must clear the token before it returns. */
   onSessionExpired(): void;
+  /**
+   * Called when a `403` says the session can no longer be used: the account was deactivated, or
+   * an admin reset its password. Must clear the token before it returns.
+   */
+  onSessionBlocked?(reason: SessionBlockReason): void;
 }
 
 export interface HttpRequestOptions {
@@ -190,6 +197,10 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
       const canRecover = apiError.type === 'unauthorized' && bridge !== null && token !== null;
       if (canRecover && !isRetry && (await recoverFromUnauthorized(bridge, token))) {
         return send(spec, true);
+      }
+      const blockReason = bridge !== null && token !== null ? sessionBlockReason(apiError) : null;
+      if (blockReason !== null && bridge?.getAccessToken() === token) {
+        bridge.onSessionBlocked?.(blockReason);
       }
       return fail(apiError);
     }

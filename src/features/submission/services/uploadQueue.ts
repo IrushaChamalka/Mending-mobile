@@ -23,6 +23,7 @@ import { submissionRepository } from '../data/submissionRepository';
 import {
   canRetryUpload,
   decideAfterFailure,
+  isAlreadySubmitted,
   nextRetryAt,
   ownUploads,
   PHOTO_PROGRESS_SHARE,
@@ -112,6 +113,22 @@ function completeItem(item: UploadQueueItem, photoUrl: string): void {
   void invalidateTaskList(queryClient);
 }
 
+/**
+ * The server already holds a submission for the task (a retry after a lost response): drop the
+ * local copy and refetch, so the task shows what the server recorded rather than this item.
+ */
+function completeAsAlreadySubmitted(item: UploadQueueItem): void {
+  const syncedAt = new Date().toISOString();
+  deleteQueuedPhoto(item.photoName);
+  useUploadQueueStore.getState().completeItem(item.id, syncedAt);
+  logger.breadcrumb('upload_success', {
+    taskId: item.taskId,
+    submissionId: item.id,
+    alreadySubmitted: true,
+  });
+  void invalidateTaskList(queryClient);
+}
+
 function handleFailure(item: UploadQueueItem, error: unknown): void {
   const apiError = toApiError(error);
   const decision = decideAfterFailure(apiError, item.attempts, isOnline());
@@ -185,7 +202,9 @@ async function uploadItem(item: UploadQueueItem): Promise<void> {
     );
     completeItem(item, photoUrl);
   } catch (error) {
-    handleFailure(item, error);
+    const apiError = toApiError(error);
+    if (isAlreadySubmitted(apiError)) completeAsAlreadySubmitted(item);
+    else handleFailure(item, apiError);
   } finally {
     activeUpload = null;
     useUploadProgressStore.getState().clearProgress(item.id);
