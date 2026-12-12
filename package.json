@@ -10,7 +10,7 @@
     "@shopify/flash-list": "2.3.2",
     "@tanstack/react-query": "^5.104.5",
     "@tanstack/react-query-persist-client": "^5.104.5",
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "dayjs": "^1.11.23",
     "expo": "~58.0.23",
     "expo-asset": "~58.0.20",
@@ -72,6 +72,13 @@
     "prepare": "husky"
   },
   "private": true,
+  "overrides": {
+    "glob@^10": "^14.0.6",
+    "glob@^13": "^14.0.6",
+    "minimatch@^9": "^11.0.8",
+    "minimatch@^10": "^11.0.8",
+    "test-exclude@^6": "^7.0.2"
+  },
   "allowScripts": {
     "@sentry/cli@2.58.6": true,
     "@sentry/cli@3.8.0": true,
