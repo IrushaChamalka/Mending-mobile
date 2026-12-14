@@ -125,7 +125,9 @@ function breadcrumbs(): string[] {
 
 function seed(...queued: UploadQueueItem[]): void {
   useUploadQueueStore.setState({ items: queued });
-  for (const item of queued) mockFiles.add(item.photoName);
+  for (const item of queued) {
+    if (item.photoName !== null) mockFiles.add(item.photoName);
+  }
 }
 
 function networkError(): ApiError {
@@ -350,6 +352,25 @@ describe('processUploadQueue', () => {
 
     expect(uploadPhoto).toHaveBeenCalledTimes(1);
     expect(submitWork).toHaveBeenCalledTimes(2);
+    expect(items()).toEqual([]);
+  });
+
+  it('skips photo upload for photo-free sample submissions and calls submitWork directly', async () => {
+    await enqueueSubmission({
+      ...INPUT,
+      photoUri: null,
+      items: [],
+      quantity: 10,
+      note: 'Sample finished.',
+    });
+    await processUploadQueue();
+
+    expect(uploadPhoto).not.toHaveBeenCalled();
+    expect(submitWork).toHaveBeenCalledWith(
+      'task-1',
+      { items: [], quantity: 10, note: 'Sample finished.', photoUrl: null },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     expect(items()).toEqual([]);
   });
 

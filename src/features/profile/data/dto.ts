@@ -3,8 +3,7 @@ import { z } from 'zod';
 import type { FieldErrorMap } from '@/shared/api/apiError';
 
 /**
- * `data` of GET /api/v1/employee/profile and /supervisor/profile (API_CONTRACT §4). Only the fields
- * the app shows are validated; the rest of the user record (NIC, createdBy…) is ignored.
+ * `data` of GET /api/v1/employee/profile and /supervisor/profile (API_CONTRACT §4).
  */
 export const profileDtoSchema = z.object({
   id: z.string().min(1),
@@ -15,9 +14,44 @@ export const profileDtoSchema = z.object({
   age: z.number().nullish(),
   gender: z.string().nullish(),
   email: z.string().nullish(),
+  nic: z.string().nullish(),
+  bank: z.string().nullish(),
+  branch: z.string().nullish(),
+  accHolder: z.string().nullish(),
+  accNumber: z.string().nullish(),
 });
 
 export type ProfileDto = z.infer<typeof profileDtoSchema>;
+
+/** Body of PATCH /api/v1/employee/profile and /supervisor/profile (mobile number excluded). */
+export interface UpdateProfileRequestDto {
+  name?: string;
+  age?: number;
+  gender?: string;
+  email?: string;
+  nic?: string;
+  bank?: string;
+  branch?: string;
+  accHolder?: string;
+  accNumber?: string;
+}
+
+/** `data` of PATCH /api/v1/employee/profile and /supervisor/profile. */
+export const updateProfileResponseSchema = z.object({
+  user: profileDtoSchema,
+});
+
+export const updateProfileFieldErrorMap: FieldErrorMap = {
+  'name ': 'name',
+  'age ': 'age',
+  'gender ': 'gender',
+  'email ': 'email',
+  'nic ': 'nic',
+  'bank ': 'bank',
+  'branch ': 'branch',
+  'accHolder ': 'accHolder',
+  'accNumber ': 'accNumber',
+};
 
 /** Body of POST /api/v1/auth/change-password (backend ChangePasswordDto). */
 export interface ChangePasswordRequestDto {

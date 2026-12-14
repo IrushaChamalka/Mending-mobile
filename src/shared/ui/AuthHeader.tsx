@@ -8,7 +8,7 @@ import { colors, radius, sizes, spacing } from '@/shared/theme';
 import { AppText } from './AppText';
 import { IconButton } from './IconButton';
 
-const LOGO_MARK = require<number>('../../../assets/logo-mark.png');
+const LOGO_MARK: number = require('../../../assets/logo-mark.png');
 
 export interface AuthHeaderProps {
   title: string;

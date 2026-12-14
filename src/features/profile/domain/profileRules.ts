@@ -1,5 +1,7 @@
 import type { UserRole } from '@/features/auth';
 
+import type { Profile } from '../types';
+
 const ROLE_LABELS: Readonly<Record<UserRole, string>> = {
   EMPLOYEE: 'Employee',
   SUPERVISOR: 'Supervisor',
@@ -34,4 +36,18 @@ export function signOutWarning(work: UnsentWork): string | null {
   if (parts.length === 0) return null;
   const isOne = work.submissions + work.accepts === 1;
   return `${parts.join(' and ')} ${isOne ? "hasn't" : "haven't"} reached the server yet. Signing out now deletes ${isOne ? 'it' : 'them'} from this phone.`;
+}
+
+/**
+ * True when all four bank detail fields are present and non-empty.
+ * When false, the user is prompted on every login to add their bank details.
+ */
+export function hasCompleteBankDetails(profile: Profile | null | undefined): boolean {
+  if (!profile) return false;
+  return Boolean(
+    profile.bank?.trim() &&
+    profile.branch?.trim() &&
+    profile.accHolder?.trim() &&
+    profile.accNumber?.trim(),
+  );
 }

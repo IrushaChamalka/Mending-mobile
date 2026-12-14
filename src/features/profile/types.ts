@@ -11,4 +11,26 @@ export interface Profile {
   age: number | null;
   /** As the admin typed it, e.g. "Male". */
   gender: string | null;
+  email: string | null;
+  nic: string | null;
+  bank: string | null;
+  branch: string | null;
+  accHolder: string | null;
+  accNumber: string | null;
+}
+
+/**
+ * Editable profile and bank fields sent to PATCH /employee/profile or /supervisor/profile.
+ * Intentionally excludes `phone` — users cannot change their mobile number.
+ */
+export interface UpdateProfileInput {
+  name?: string;
+  age?: number;
+  gender?: string;
+  email?: string;
+  nic?: string;
+  bank?: string;
+  branch?: string;
+  accHolder?: string;
+  accNumber?: string;
 }

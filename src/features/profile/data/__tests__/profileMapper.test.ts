@@ -12,6 +12,10 @@ describe('toProfile', () => {
       imageUrl: null,
       age: 28,
       nic: '199612345678',
+      bank: 'Commercial Bank',
+      branch: 'Colombo',
+      accHolder: 'Kasun Fernando',
+      accNumber: '8001234567',
       createdBy: null,
     });
 
@@ -23,11 +27,17 @@ describe('toProfile', () => {
       imageUrl: null,
       age: 28,
       gender: null,
+      email: null,
+      nic: '199612345678',
+      bank: 'Commercial Bank',
+      branch: 'Colombo',
+      accHolder: 'Kasun Fernando',
+      accNumber: '8001234567',
     });
   });
 
   it('treats blank and missing text as absent', () => {
-    const dto = profileDtoSchema.parse({ id: 'id-1', name: '  ', phone: undefined });
+    const dto = profileDtoSchema.parse({ id: 'id-1', name: '  ', phone: undefined, bank: '  ' });
 
     expect(toProfile(dto)).toEqual({
       id: 'id-1',
@@ -37,6 +47,12 @@ describe('toProfile', () => {
       imageUrl: null,
       age: null,
       gender: null,
+      email: null,
+      nic: null,
+      bank: null,
+      branch: null,
+      accHolder: null,
+      accNumber: null,
     });
   });
 });

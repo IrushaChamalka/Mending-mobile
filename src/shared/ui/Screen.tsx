@@ -80,7 +80,7 @@ export function Screen({
       ]}
       keyboardShouldPersistTaps="handled"
       bounces={variant !== 'auth'}
-      showsVerticalScrollIndicator={false}
+      showsVerticalScrollIndicator={Platform.OS === 'web'}
       refreshControl={refreshControl}
     >
       {children}
@@ -132,7 +132,7 @@ export function Screen({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
+  flex: { flex: 1, minHeight: 0 },
   app: { backgroundColor: colors.background },
   surface: { backgroundColor: colors.surface },
   header: { backgroundColor: colors.surface },

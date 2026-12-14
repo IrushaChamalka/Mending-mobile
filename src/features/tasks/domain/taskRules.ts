@@ -98,7 +98,8 @@ export interface ConfirmedSubmission {
   items: readonly ConfirmedWorkItem[];
   /** Null when the worker left it empty: the server then keeps the stored note (API_CONTRACT Gap 18). */
   note: string | null;
-  photoUrl: string;
+  /** Null when the submission has no photo (SAMPLE tasks). */
+  photoUrl: string | null;
   submittedAt: string;
 }
 

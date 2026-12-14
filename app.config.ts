@@ -50,6 +50,10 @@ const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
   },
+  web: {
+    bundler: 'metro',
+    output: 'single',
+  },
   plugins: [
     'expo-router',
     [

@@ -18,5 +18,11 @@ export function toProfile(dto: ProfileDto): Profile {
     imageUrl: resolveMediaUrl(dto.imageUrl),
     age: dto.age ?? null,
     gender: textOrNull(dto.gender),
+    email: textOrNull(dto.email),
+    nic: textOrNull(dto.nic),
+    bank: textOrNull(dto.bank),
+    branch: textOrNull(dto.branch),
+    accHolder: textOrNull(dto.accHolder),
+    accNumber: textOrNull(dto.accNumber),
   };
 }

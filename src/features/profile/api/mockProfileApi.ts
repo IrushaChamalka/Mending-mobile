@@ -8,7 +8,11 @@ import {
 import { endpoints } from '@/shared/api/endpoints';
 import { mockApiError, mockDelay } from '@/shared/api/mock';
 
-import { changePasswordCredentialErrorMap, changePasswordFieldErrorMap } from '../data/dto';
+import {
+  changePasswordCredentialErrorMap,
+  changePasswordFieldErrorMap,
+  type UpdateProfileRequestDto,
+} from '../data/dto';
 
 import type { ProfileApi } from './profileApi';
 
@@ -22,27 +26,47 @@ const NEW_PASSWORD_MIN_LENGTH = 8;
 
 const MOCK_CREATED_AT = '2026-10-05T11:00:00.000Z';
 
-function mockProfile(role: UserRole, url: string): unknown {
+/** In-memory edits made during a mock session, keyed by user id. */
+const mockOverrides = new Map<string, Partial<UpdateProfileRequestDto>>();
+
+function mockProfile(role: UserRole, url: string): Record<string, unknown> {
   const user = getSessionUser();
   const account = user?.employeeId ? getMockAccount(user.employeeId) : undefined;
   if (!account) throw mockApiError(404, 'Employee not found', { method: 'GET', url });
   if (account.role !== role) throw mockApiError(403, 'Forbidden resource', { method: 'GET', url });
-  // The backend's shape (API_CONTRACT §4), including fields the app ignores.
+  const overrides = mockOverrides.get(account.id) ?? {};
+  // The backend's shape (API_CONTRACT §4), including bank fields.
   return {
     id: account.id,
     userId: account.userId,
-    name: account.name,
+    name: overrides.name ?? account.name,
     phone: account.phone,
     role: account.role,
     imageUrl: null,
-    age: account.userId === 'user00006' ? 28 : null,
-    nic: null,
-    gender: account.userId === 'user00006' ? 'Male' : null,
-    email: null,
+    age: overrides.age ?? (account.userId === 'user00006' ? 28 : null),
+    nic: overrides.nic ?? null,
+    gender: overrides.gender ?? (account.userId === 'user00006' ? 'Male' : null),
+    email: overrides.email ?? null,
+    bank: overrides.bank ?? null,
+    branch: overrides.branch ?? null,
+    accHolder: overrides.accHolder ?? null,
+    accNumber: overrides.accNumber ?? null,
     isActive: account.isActive,
     createdAt: MOCK_CREATED_AT,
     createdBy: null,
   };
+}
+
+function updateMockProfile(
+  role: UserRole,
+  url: string,
+  request: UpdateProfileRequestDto,
+): Record<string, unknown> {
+  const current = mockProfile(role, url);
+  const id = String(current.id);
+  const previous = mockOverrides.get(id) ?? {};
+  mockOverrides.set(id, { ...previous, ...request });
+  return { user: mockProfile(role, url) };
 }
 
 export const mockProfileApi: ProfileApi = {
@@ -53,6 +77,14 @@ export const mockProfileApi: ProfileApi = {
   async getSupervisorProfile() {
     await mockDelay();
     return mockProfile('SUPERVISOR', endpoints.profile.supervisor);
+  },
+  async updateEmployeeProfile(request) {
+    await mockDelay();
+    return updateMockProfile('EMPLOYEE', endpoints.profile.employee, request);
+  },
+  async updateSupervisorProfile(request) {
+    await mockDelay();
+    return updateMockProfile('SUPERVISOR', endpoints.profile.supervisor, request);
   },
   async changePassword(request) {
     await mockDelay();

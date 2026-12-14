@@ -1,11 +1,12 @@
 import type { UserRole } from '@/features/auth';
+import { ApiError } from '@/shared/api/apiError';
 import { endpoints } from '@/shared/api/endpoints';
 import { parseResponse } from '@/shared/api/parseResponse';
 
 import { profileApi } from '../api';
-import type { Profile } from '../types';
+import type { Profile, UpdateProfileInput } from '../types';
 
-import { changePasswordResponseSchema, profileDtoSchema } from './dto';
+import { changePasswordResponseSchema, profileDtoSchema, updateProfileResponseSchema } from './dto';
 import { toProfile } from './profileMapper';
 
 export const profileRepository = {
@@ -24,6 +25,36 @@ export const profileRepository = {
       return toProfile(parseResponse(profileDtoSchema, payload, endpoints.profile.supervisor));
     }
     return null;
+  },
+
+  /**
+   * Updates editable personal or bank details (PATCH /employee/profile or /supervisor/profile).
+   * Mobile number is never sent or editable.
+   */
+  async updateProfile(role: UserRole, input: UpdateProfileInput): Promise<Profile> {
+    if (role === 'EMPLOYEE') {
+      const payload = await profileApi.updateEmployeeProfile(input);
+      const parsed = parseResponse(
+        updateProfileResponseSchema,
+        payload,
+        endpoints.profile.employee,
+      );
+      return toProfile(parsed.user);
+    }
+    if (role === 'SUPERVISOR') {
+      const payload = await profileApi.updateSupervisorProfile(input);
+      const parsed = parseResponse(
+        updateProfileResponseSchema,
+        payload,
+        endpoints.profile.supervisor,
+      );
+      return toProfile(parsed.user);
+    }
+    throw new ApiError({
+      type: 'forbidden',
+      message: 'Profile updates are only available for employee and supervisor accounts.',
+      retryable: false,
+    });
   },
 
   /**

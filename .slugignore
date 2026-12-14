@@ -1,0 +1,13 @@
+android/
+ios/
+docs/
+.claude/
+.husky/
+.expo/
+scripts/
+**/__tests__/
+**/__fixtures__/
+*.test.ts
+*.test.tsx
+*.apk
+*.aab

@@ -13,7 +13,7 @@ import { appInfo } from '@/shared/config/appInfo';
 import { features } from '@/shared/config/features';
 import { formatPhoneNumber } from '@/shared/utils/phone';
 
-import { roleLabel, signOutWarning } from '../domain/profileRules';
+import { hasCompleteBankDetails, roleLabel, signOutWarning } from '../domain/profileRules';
 
 import { useProfileQuery } from './useProfileQuery';
 
@@ -29,6 +29,11 @@ export interface ProfileViewModel {
   phone: string;
   age: string;
   gender: string;
+  email: string;
+  nic: string;
+  /** Summary of bank details, or "Not added" when incomplete. */
+  bankSummary: string;
+  hasBankDetails: boolean;
   /** "StitchFlow 1.0.0", under the sign-out button. */
   appVersion: string;
   /** The payout account row (no backend endpoint yet: mock only). */
@@ -39,6 +44,8 @@ export interface ProfileViewModel {
   signOutMessage: string;
   isSigningOut: boolean;
   openSyncCenter: () => void;
+  openEditProfile: () => void;
+  openBankDetails: () => void;
   openPayoutAccount: () => void;
   openChangePassword: () => void;
   /** Signs out at once, or first asks when unsent work would be lost (brief §13). */
@@ -48,9 +55,9 @@ export interface ProfileViewModel {
 }
 
 /**
- * Profile (E 6.1): who is signed in, payout account, change password and sign-out. Signing out
- * discards the user's own queued submissions, then ends the session, which deletes the token and
- * clears the query cache in memory and on disk.
+ * Profile (E 6.1): who is signed in, personal details, bank details, change password and sign-out.
+ * Signing out discards the user's own queued submissions, then ends the session, which deletes
+ * the token and clears the query cache in memory and on disk.
  */
 export function useProfileViewModel(): ProfileViewModel {
   const user = useSessionUser();
@@ -75,6 +82,11 @@ export function useProfileViewModel(): ProfileViewModel {
 
   const phone = profile?.phone ?? user?.phone ?? null;
   const employeeId = profile?.employeeId ?? user?.employeeId ?? null;
+  const bankComplete = hasCompleteBankDetails(profile);
+  const bankSummary =
+    bankComplete && profile?.bank && profile.accNumber
+      ? `${profile.bank} • ${profile.accNumber}`
+      : 'Not added';
 
   return {
     name: profile?.name ?? employeeId ?? 'Your profile',
@@ -84,6 +96,10 @@ export function useProfileViewModel(): ProfileViewModel {
     phone: phone ? formatPhoneNumber(phone) : NOT_AVAILABLE,
     age: profile?.age ? String(profile.age) : NOT_SET,
     gender: profile?.gender ?? NOT_SET,
+    email: profile?.email ?? NOT_SET,
+    nic: profile?.nic ?? NOT_SET,
+    bankSummary,
+    hasBankDetails: bankComplete,
     appVersion: `${appInfo.name} ${appInfo.version}`,
     showPayoutAccount: features.payoutAccount,
     syncPill,
@@ -92,6 +108,12 @@ export function useProfileViewModel(): ProfileViewModel {
     isSigningOut,
     openSyncCenter: () => {
       router.push('/sync');
+    },
+    openEditProfile: () => {
+      router.push('/profile/edit');
+    },
+    openBankDetails: () => {
+      router.push('/profile/bank-details');
     },
     openPayoutAccount: () => {
       router.push('/profile/payout-account');
