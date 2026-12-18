@@ -5,6 +5,8 @@ import * as SecureStore from 'expo-secure-store';
  * never go to MMKV, persisted state or logs.
  */
 const ACCESS_TOKEN_KEY = 'stitchflow.auth.accessToken';
+/** The rotating refresh token (backend dev): one use each, replaced by every refresh. */
+const REFRESH_TOKEN_KEY = 'stitchflow.auth.refreshToken';
 
 const OPTIONS: SecureStore.SecureStoreOptions = {
   // Readable once the phone has been unlocked after boot; never migrated to another device.
@@ -21,4 +23,16 @@ export function writeAccessToken(token: string): Promise<void> {
 
 export function deleteAccessToken(): Promise<void> {
   return SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY, OPTIONS);
+}
+
+export function readRefreshToken(): Promise<string | null> {
+  return SecureStore.getItemAsync(REFRESH_TOKEN_KEY, OPTIONS);
+}
+
+export function writeRefreshToken(token: string): Promise<void> {
+  return SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token, OPTIONS);
+}
+
+export function deleteRefreshToken(): Promise<void> {
+  return SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY, OPTIONS);
 }

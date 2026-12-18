@@ -16,7 +16,6 @@
  */
 import { endpoints } from '@/shared/api/endpoints';
 import { mockApiError, mockDelay } from '@/shared/api/mock';
-import { PASSWORD_MIN_LENGTH } from '@/shared/utils/passwordStrength';
 
 import {
   passwordResetFieldErrorMap,
@@ -25,7 +24,7 @@ import {
   type PasswordResetVerifyResponseDto,
 } from '../data/dto';
 
-import { findMockAccountByPhone } from './mockAuthApi';
+import { findMockAccountByPhone, mockNewPasswordErrors } from './mockAuthApi';
 import type { PasswordResetApi } from './passwordResetApi';
 
 /** The one code the mock accepts. */
@@ -69,9 +68,8 @@ export const mockPasswordResetApi: PasswordResetApi = {
     await mockDelay();
     const url = endpoints.proposed.passwordResetComplete;
     if (!request.resetToken.startsWith(RESET_TOKEN_PREFIX)) throw failure(400, EXPIRED_RESET, url);
-    if (request.newPassword.length < PASSWORD_MIN_LENGTH) {
-      throw failure(400, [`New password must be at least ${PASSWORD_MIN_LENGTH} characters`], url);
-    }
+    const passwordErrors = mockNewPasswordErrors(request.newPassword);
+    if (passwordErrors.length > 0) throw failure(400, passwordErrors, url);
     return { message: 'Password updated successfully' };
   },
 };

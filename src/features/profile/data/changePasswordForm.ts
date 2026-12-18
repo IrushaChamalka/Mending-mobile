@@ -1,11 +1,11 @@
 import { z } from 'zod';
 
-import { PASSWORD_MIN_LENGTH } from '@/shared/utils/passwordStrength';
+import { newPasswordRuleError } from '@/shared/utils/passwordStrength';
 
 /**
  * Change password (E 1.6 form inside the app, plus the current password). Mirrors ChangePasswordDto
- * (API_CONTRACT §4.2): the current password, and a new one of at least 8 characters that differs
- * from it, typed twice.
+ * (API_CONTRACT §4.2): the current password, and a new one that meets the backend's rules
+ * (newPasswordRuleError) and differs from it, typed twice.
  */
 export const changePasswordFormSchema = z
   .object({
@@ -13,8 +13,9 @@ export const changePasswordFormSchema = z
     newPassword: z
       .string()
       .min(1, { error: 'Enter a new password.' })
-      .min(PASSWORD_MIN_LENGTH, {
-        error: `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`,
+      .superRefine((value, context) => {
+        const error = value.length === 0 ? null : newPasswordRuleError(value);
+        if (error !== null) context.addIssue({ code: 'custom', message: error });
       }),
     confirmPassword: z.string().min(1, { error: 'Confirm your new password.' }),
   })

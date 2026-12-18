@@ -1,11 +1,29 @@
 /**
  * Password rules shared by the reset flow (auth) and the change-password screen (profile).
  *
- * The backend only enforces a minimum length for a new password: 8 characters in ChangePasswordDto
- * and FirstTimePasswordDto (sign-in still accepts the 6-character passwords issued before). The
- * strength meter is advice on top of that: it never blocks a password the backend accepts.
+ * Backend dev requires a new password (ChangePasswordDto, FirstTimePasswordDto) to have at least
+ * 8 characters, an uppercase letter and a number; sign-in still accepts the 6-character passwords
+ * issued before. The strength meter is advice on top of that: it never blocks a password the
+ * backend accepts.
  */
 export const PASSWORD_MIN_LENGTH = 8;
+
+/** The hint under every new-password field. */
+export const NEW_PASSWORD_HINT = `Use at least ${PASSWORD_MIN_LENGTH} characters, with an uppercase letter and a number.`;
+
+/** The rules beyond the minimum length, in the order their messages show. */
+const NEW_PASSWORD_RULES: readonly { pattern: RegExp; message: string }[] = [
+  { pattern: /[A-Z]/, message: 'Password must contain an uppercase letter.' },
+  { pattern: /[0-9]/, message: 'Password must contain a number.' },
+];
+
+/** The first backend rule a new password breaks, as a form message, or null when it meets them all. */
+export function newPasswordRuleError(password: string): string | null {
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+  }
+  return NEW_PASSWORD_RULES.find((rule) => !rule.pattern.test(password))?.message ?? null;
+}
 
 /** The four steps of the E 1.6 meter, weakest first. */
 export type PasswordStrengthLevel = 'weak' | 'fair' | 'strong' | 'veryStrong';

@@ -14,6 +14,8 @@
  * | anything else        | -                                 | incorrect details              |
  *
  * The supervisor gets a token like the backend would give; the app itself refuses it (authRepository).
+ * Sessions follow backend dev: a 15-minute access token plus a refresh token that `refresh` rotates.
+ * Mock refresh tokens name their account, so they survive an app restart; a rotated one is refused.
  */
 import { endpoints } from '@/shared/api/endpoints';
 import { mockApiError, mockDelay } from '@/shared/api/mock';
@@ -28,6 +30,8 @@ import {
   type LoginUserDto,
   type MobileLoginRequestDto,
   type MobileLoginResponseDto,
+  type RefreshResponseDto,
+  type RefreshTokenRequestDto,
 } from '../data/dto';
 import type { UserRole } from '../types';
 
@@ -46,7 +50,8 @@ export interface MockAccount {
 
 const MOCK_ADMIN_ID = '3c1e6f0a-9b2d-4e57-8a61-0f4d2c7b9e13';
 const MOCK_CREATED_AT = '2026-10-05T11:00:00.000Z';
-const TOKEN_LIFETIME_SECONDS = 7 * 24 * 60 * 60;
+const TOKEN_LIFETIME_SECONDS = 15 * 60;
+const TOKEN_LIFETIME = '15m';
 
 const MOCK_ACCOUNTS: readonly MockAccount[] = [
   {
@@ -113,7 +118,13 @@ const FIRST_PASSWORD_ERROR_OPTIONS = {
   fieldErrorMap: firstTimePasswordFieldErrorMap,
   credentialErrorMap: firstTimePasswordCredentialErrorMap,
 };
+const REFRESH_REQUEST = { method: 'POST', url: endpoints.auth.refresh };
 const NEW_PASSWORD_MIN_LENGTH = 8;
+const REFRESH_TOKEN_PREFIX = 'mock-refresh';
+
+/** Refresh tokens already swapped for a new pair in this app run (memory only). */
+const rotatedRefreshTokens = new Set<string>();
+let refreshTokenCounter = 0;
 
 /** Accounts that replaced their temporary password in this app run (memory only). */
 const initializedAccounts = new Set<string>();
@@ -171,6 +182,41 @@ export function createMockAccessToken(account: MockAccount): string {
   return `${header}.${payload}.mock-signature`;
 }
 
+function createMockRefreshToken(account: MockAccount): string {
+  refreshTokenCounter += 1;
+  return `${REFRESH_TOKEN_PREFIX}.${account.id}.${Date.now()}-${refreshTokenCounter}`;
+}
+
+function accountForRefreshToken(token: string): MockAccount | undefined {
+  const [prefix, accountId] = token.split('.');
+  if (prefix !== REFRESH_TOKEN_PREFIX || rotatedRefreshTokens.has(token)) return undefined;
+  return MOCK_ACCOUNTS.find((account) => account.id === accountId);
+}
+
+/** The backend's DTO messages for a new password that breaks its rules (FirstTimePasswordDto). */
+export function mockNewPasswordErrors(newPassword: string): string[] {
+  const errors: string[] = [];
+  if (newPassword.length < NEW_PASSWORD_MIN_LENGTH) {
+    errors.push(`New password must be at least ${NEW_PASSWORD_MIN_LENGTH} characters long`);
+  }
+  if (!/[A-Z]/.test(newPassword)) {
+    errors.push('New password must contain at least one uppercase letter');
+  }
+  if (!/[0-9]/.test(newPassword)) errors.push('New password must contain at least one number');
+  return errors;
+}
+
+/** Access and refresh token for a session of this account, as the backend issues them. */
+export function createMockSessionTokens(account: MockAccount): {
+  accessToken: string;
+  refreshToken: string;
+} {
+  return {
+    accessToken: createMockAccessToken(account),
+    refreshToken: createMockRefreshToken(account),
+  };
+}
+
 function toUserDto(account: MockAccount): LoginUserDto {
   return {
     id: account.id,
@@ -193,11 +239,14 @@ function toUserDto(account: MockAccount): LoginUserDto {
 }
 
 function loginResponse(account: MockAccount): MobileLoginResponseDto {
+  const restricted = mustChangePassword(account);
   return {
     accessToken: createMockAccessToken(account),
+    // A temporary-password login gets no refresh token: it may only change the password.
+    ...(restricted ? {} : { refreshToken: createMockRefreshToken(account) }),
     tokenType: 'Bearer',
-    expiresIn: '7d',
-    mustChangePassword: mustChangePassword(account),
+    expiresIn: TOKEN_LIFETIME,
+    mustChangePassword: restricted,
     user: toUserDto(account),
   };
 }
@@ -235,13 +284,9 @@ export const mockAuthApi: AuthApi = {
 
   async setFirstPassword(request: FirstTimePasswordRequestDto): Promise<MobileLoginResponseDto> {
     await mockDelay();
-    if (request.newPassword.length < NEW_PASSWORD_MIN_LENGTH) {
-      throw mockApiError(
-        400,
-        [`New password must be at least ${NEW_PASSWORD_MIN_LENGTH} characters long`],
-        FIRST_PASSWORD_REQUEST,
-        FIRST_PASSWORD_ERROR_OPTIONS,
-      );
+    const passwordErrors = mockNewPasswordErrors(request.newPassword);
+    if (passwordErrors.length > 0) {
+      throw mockApiError(400, passwordErrors, FIRST_PASSWORD_REQUEST, FIRST_PASSWORD_ERROR_OPTIONS);
     }
     const account = findAccount(request.phoneOrUserId);
     if (!account) {
@@ -270,5 +315,26 @@ export const mockAuthApi: AuthApi = {
     }
     initializedAccounts.add(account.id);
     return loginResponse(account);
+  },
+
+  async refresh(request: RefreshTokenRequestDto): Promise<RefreshResponseDto> {
+    await mockDelay();
+    const account = accountForRefreshToken(request.refreshToken);
+    if (!account?.isActive) {
+      throw mockApiError(401, 'Invalid refresh token', REFRESH_REQUEST);
+    }
+    rotatedRefreshTokens.add(request.refreshToken);
+    return {
+      ...createMockSessionTokens(account),
+      tokenType: 'Bearer',
+      expiresIn: TOKEN_LIFETIME,
+    };
+  },
+
+  async logout(request: RefreshTokenRequestDto): Promise<null> {
+    await mockDelay();
+    rotatedRefreshTokens.add(request.refreshToken);
+    // The interceptor lifts `message` out of `{ message }`, leaving no data.
+    return null;
   },
 };

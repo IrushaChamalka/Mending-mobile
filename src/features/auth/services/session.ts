@@ -1,20 +1,29 @@
-import { ApiError } from '@/shared/api/apiError';
+import { ApiError, isApiError } from '@/shared/api/apiError';
 import { configureHttpAuth } from '@/shared/api/httpClient';
 import { logger } from '@/shared/lib/logger';
 import { clearQueryCache } from '@/shared/lib/queryClient';
-import { deleteAccessToken, readAccessToken, writeAccessToken } from '@/shared/lib/secureStorage';
+import {
+  deleteAccessToken,
+  deleteRefreshToken,
+  readAccessToken,
+  readRefreshToken,
+  writeAccessToken,
+  writeRefreshToken,
+} from '@/shared/lib/secureStorage';
 import { setSentryUser } from '@/shared/lib/sentry';
 
 import { decodeAccessToken, toSessionUser } from '../data/accessToken';
-import { authRepository } from '../data/authRepository';
+import { authRepository, type SessionTokens } from '../data/authRepository';
 import { useSessionStore } from '../store/sessionStore';
 import type { LoginCredentials, SessionUser, SignOutReason } from '../types';
 
 /**
- * In-memory copy of the access token, so requests never wait on the keychain. The keychain copy is
- * the only persisted one.
+ * In-memory copies of the session's tokens, so requests never wait on the keychain. The keychain
+ * copies are the only persisted ones. The access token lasts 15 minutes (backend dev); the refresh
+ * token renews it and is replaced by every renewal.
  */
 let accessToken: string | null = null;
+let refreshToken: string | null = null;
 let initialization: Promise<void> | null = null;
 
 /**
@@ -35,18 +44,36 @@ function markSignedIn(user: SessionUser): void {
   setSentryUser(user.employeeId ?? user.id);
 }
 
+async function deleteSavedTokens(): Promise<void> {
+  await Promise.all([
+    deleteAccessToken().catch(() => undefined),
+    deleteRefreshToken().catch(() => undefined),
+  ]);
+}
+
+/**
+ * Saves the session's tokens. The refresh token goes first: if the app dies between the two writes,
+ * the saved access token is the older one, and the next 401 renews it with the newer refresh token.
+ */
+async function saveTokens(tokens: SessionTokens): Promise<void> {
+  if (tokens.refreshToken === null) await deleteRefreshToken();
+  else await writeRefreshToken(tokens.refreshToken);
+  await writeAccessToken(tokens.accessToken);
+}
+
 /**
  * Restores the last session from the keychain. The app does not expire sessions by the device clock:
- * field phones often have a wrong clock, and waiting for the server's 401 keeps cached tasks and
- * queued submissions usable while offline (API_CONTRACT Gap 1).
+ * field phones often have a wrong clock, and waiting for the server's 401 (then renewing with the
+ * refresh token) keeps cached tasks and queued submissions usable while offline.
  */
 async function restoreSession(): Promise<void> {
   let token: string | null;
+  let savedRefreshToken: string | null;
   try {
-    token = await readAccessToken();
+    [token, savedRefreshToken] = await Promise.all([readAccessToken(), readRefreshToken()]);
   } catch (error) {
     logger.warn('Could not read the saved session', { error });
-    await deleteAccessToken().catch(() => undefined);
+    await deleteSavedTokens();
     useSessionStore.getState().setSignedOut('invalid');
     return;
   }
@@ -54,14 +81,56 @@ async function restoreSession(): Promise<void> {
   const claims = token ? decodeAccessToken(token) : null;
   if (token && claims) {
     accessToken = token;
+    refreshToken = savedRefreshToken;
     markSignedIn(toSessionUser(claims));
     return;
   }
-  if (token) {
+  if (token || savedRefreshToken) {
     // Saved but unreadable: discard it rather than send a broken token.
-    await deleteAccessToken().catch(() => undefined);
+    await deleteSavedTokens();
   }
   useSessionStore.getState().setSignedOut(token ? 'invalid' : null);
+}
+
+/**
+ * Renews the session after a 401 (POST /auth/refresh). Resolves to the new access token, or null
+ * when the server refused the refresh token (expired, revoked, or the session was signed out
+ * elsewhere), which ends the session. Rejects when the renewal could not be tried (offline, server
+ * fault); the session is kept and the next 401 tries again. The HTTP client runs one at a time.
+ */
+async function renewSession(): Promise<string | null> {
+  const spent = refreshToken;
+  const user = useSessionStore.getState().user;
+  if (spent === null || user === null || accessToken === null) return null;
+
+  let tokens: SessionTokens;
+  try {
+    tokens = await authRepository.refresh(spent);
+  } catch (error) {
+    // Replaced meanwhile (change password, a new sign-in): the newer token stands.
+    if (refreshToken !== spent) return accessToken;
+    if (isApiError(error) && (error.type === 'unauthorized' || error.type === 'forbidden')) {
+      logger.breadcrumb('session_renewal_refused');
+      return null;
+    }
+    throw error;
+  }
+
+  // The session ended or changed while the renewal was in flight.
+  if (refreshToken !== spent) return accessToken;
+  const claims = decodeAccessToken(tokens.accessToken);
+  if (!claims || claims.sub !== user.id) return null;
+
+  accessToken = tokens.accessToken;
+  refreshToken = tokens.refreshToken;
+  try {
+    await saveTokens(tokens);
+  } catch (error) {
+    // The in-memory pair keeps working for this run of the app.
+    logger.warn('Could not save the renewed session', { error });
+  }
+  logger.breadcrumb('session_renewed');
+  return tokens.accessToken;
 }
 
 /**
@@ -71,15 +140,29 @@ async function restoreSession(): Promise<void> {
  */
 export async function endSession(reason: SignOutReason): Promise<void> {
   const hadSession = accessToken !== null || useSessionStore.getState().status === 'signedIn';
+  const endedTokens = { accessToken, refreshToken };
   // First and synchronous: requests still in flight now see that the session is gone.
   accessToken = null;
+  refreshToken = null;
   if (!hadSession) return;
 
   useSessionStore.getState().setSignedOut(reason);
   setSentryUser(null);
   logger.breadcrumb(reason === 'expired' ? 'session_expired' : 'logout');
 
-  const results = await Promise.allSettled([deleteAccessToken(), clearQueryCache()]);
+  if (reason === 'signedOut' && endedTokens.accessToken && endedTokens.refreshToken) {
+    // Best effort, never awaited: signing out works offline, and the server's refresh session
+    // expires on its own if this request never arrives.
+    authRepository
+      .logout(endedTokens.refreshToken, endedTokens.accessToken)
+      .catch(() => logger.breadcrumb('logout_not_sent'));
+  }
+
+  const results = await Promise.allSettled([
+    deleteAccessToken(),
+    deleteRefreshToken(),
+    clearQueryCache(),
+  ]);
   for (const result of results) {
     if (result.status === 'rejected') {
       logger.warn('Sign-out cleanup failed', { error: result.reason });
@@ -88,26 +171,29 @@ export async function endSession(reason: SignOutReason): Promise<void> {
 }
 
 /**
- * Replaces the session's token with a fresh one for the same user, e.g. the one change-password
- * returns. A token for someone else, or one that cannot be read, is ignored. Resolves to whether
- * it was taken.
+ * Replaces the session's tokens with fresh ones for the same user: the ones change-password
+ * returns. On backend dev that call revokes every other session, so this must happen before the
+ * next request. Tokens for someone else, or ones that cannot be read, are ignored. Resolves to
+ * whether they were taken.
  */
-export async function adoptAccessToken(token: string): Promise<boolean> {
-  const claims = decodeAccessToken(token);
+export async function adoptSessionTokens(tokens: SessionTokens): Promise<boolean> {
+  const claims = decodeAccessToken(tokens.accessToken);
   const user = useSessionStore.getState().user;
   if (!claims || !user || claims.sub !== user.id || accessToken === null) return false;
+  // In memory first and synchronously, so requests from now on use the new session.
+  accessToken = tokens.accessToken;
+  refreshToken = tokens.refreshToken ?? refreshToken;
   try {
-    await writeAccessToken(token);
+    await saveTokens({ accessToken: tokens.accessToken, refreshToken });
   } catch (error) {
     logger.warn('Could not save the renewed session', { error });
-    return false;
   }
-  accessToken = token;
   return true;
 }
 
-/** Starts a session with a token from the login endpoint. */
-async function startSession(token: string): Promise<SessionUser> {
+/** Starts a session with the tokens from the login endpoint. */
+async function startSession(tokens: SessionTokens): Promise<SessionUser> {
+  const token = tokens.accessToken;
   const claims = decodeAccessToken(token);
   if (!claims) {
     throw new ApiError({
@@ -116,8 +202,9 @@ async function startSession(token: string): Promise<SessionUser> {
       retryable: false,
     });
   }
-  await writeAccessToken(token);
+  await saveTokens(tokens);
   accessToken = token;
+  refreshToken = tokens.refreshToken;
   const user = toSessionUser(claims);
   markSignedIn(user);
   logger.breadcrumb('login', { role: user.role });
@@ -137,7 +224,7 @@ export async function signIn(credentials: LoginCredentials): Promise<SignInResul
     logger.breadcrumb('password_change_required');
     return { status: 'mustChangePassword' };
   }
-  return { status: 'signedIn', user: await startSession(result.accessToken) };
+  return { status: 'signedIn', user: await startSession(result) };
 }
 
 /** A sign-in is waiting for its new password (the set-password screen can continue it). */
@@ -163,10 +250,10 @@ export async function completeFirstPassword(newPassword: string): Promise<Sessio
       retryable: false,
     });
   }
-  const token = await authRepository.setFirstPassword(credentials, newPassword);
+  const tokens = await authRepository.setFirstPassword(credentials, newPassword);
   pendingPasswordChange = null;
   logger.breadcrumb('password_initialized');
-  return startSession(token);
+  return startSession(tokens);
 }
 
 /** Connects the HTTP client to the session and restores the last one. Runs once; later calls share the result. */
@@ -174,12 +261,12 @@ export function initializeSession(): Promise<void> {
   initialization ??= (async () => {
     configureHttpAuth({
       getAccessToken: () => accessToken,
-      // The backend has no refresh endpoint yet (API_CONTRACT Gap 1), so a rejected token ends the session.
-      refreshAccessToken: () => Promise.resolve(null),
+      // A 401 renews the 15-minute access token with the refresh token; a refused renewal ends the session.
+      refreshAccessToken: renewSession,
       onSessionExpired: () => {
         void endSession('expired');
       },
-      // A 403 that blocks the whole session (backend 83d287c): deactivated, or password reset by an admin.
+      // A 403 that blocks the whole session: deactivated, or password reset by an admin.
       onSessionBlocked: (reason) => {
         void endSession(reason === 'accountInactive' ? 'inactive' : 'passwordReset');
       },

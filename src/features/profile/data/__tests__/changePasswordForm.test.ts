@@ -35,12 +35,21 @@ describe('changePasswordFormSchema', () => {
   });
 
   it('needs the confirmation to match', () => {
-    expect(messagesFor({ newPassword: 'secret12', confirmPassword: 'secret21' })).toEqual([
+    expect(messagesFor({ newPassword: 'Secret12', confirmPassword: 'Secret21' })).toEqual([
       ['confirmPassword', 'Passwords do not match.'],
     ]);
   });
 
+  it('mirrors ChangePasswordDto on backend dev: an uppercase letter and a number', () => {
+    expect(messagesFor({ newPassword: 'secret12', confirmPassword: 'secret12' })).toEqual([
+      ['newPassword', 'Password must contain an uppercase letter.'],
+    ]);
+    expect(messagesFor({ newPassword: 'Secretpw', confirmPassword: 'Secretpw' })).toEqual([
+      ['newPassword', 'Password must contain a number.'],
+    ]);
+  });
+
   it('accepts a matching password, spaces included', () => {
-    expect(messagesFor({ newPassword: ' secret 1 ', confirmPassword: ' secret 1 ' })).toEqual([]);
+    expect(messagesFor({ newPassword: ' Secret 1 ', confirmPassword: ' Secret 1 ' })).toEqual([]);
   });
 });

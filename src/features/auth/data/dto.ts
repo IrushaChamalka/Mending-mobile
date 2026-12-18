@@ -42,6 +42,8 @@ const loginUserSchema = z.object({
  */
 export const mobileLoginResponseSchema = z.object({
   accessToken: z.string().min(1),
+  /** Backend dev: absent while `mustChangePassword` (that token only allows the password change). */
+  refreshToken: z.string().min(1).optional(),
   /** Always "Bearer". */
   tokenType: z.string().optional(),
   /** The JWT lifetime, e.g. "7d". */
@@ -55,8 +57,22 @@ export const mobileLoginResponseSchema = z.object({
   user: loginUserSchema,
 });
 
+/** `data` of POST /api/v1/auth/refresh: a new pair; the refresh token is single-use. */
+export const refreshResponseSchema = z.object({
+  accessToken: z.string().min(1),
+  refreshToken: z.string().min(1),
+  tokenType: z.string().optional(),
+  expiresIn: z.string().optional(),
+});
+
+/** Body of POST /api/v1/auth/refresh and /auth/logout. */
+export interface RefreshTokenRequestDto {
+  refreshToken: string;
+}
+
 export type LoginUserDto = z.infer<typeof loginUserSchema>;
 export type MobileLoginResponseDto = z.infer<typeof mobileLoginResponseSchema>;
+export type RefreshResponseDto = z.infer<typeof refreshResponseSchema>;
 
 /** Backend validation-message prefixes (MobileLoginDto) mapped to the sign-in form fields. */
 export const loginFieldErrorMap: FieldErrorMap = {

@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { spacing } from '@/shared/theme';
 import { Banner, FormTextField, PasswordStrengthMeter } from '@/shared/ui';
-import { PASSWORD_MIN_LENGTH, type PasswordStrength } from '@/shared/utils/passwordStrength';
+import { NEW_PASSWORD_HINT, type PasswordStrength } from '@/shared/utils/passwordStrength';
 
 import type { ChangePasswordFormValues } from '../data/changePasswordForm';
 
@@ -75,7 +75,7 @@ export function ChangePasswordFields({
       />
       <PasswordStrengthMeter
         strength={strength}
-        hint={`Use at least ${PASSWORD_MIN_LENGTH} characters.`}
+        hint={NEW_PASSWORD_HINT}
         style={styles.meter}
         testID="change-password-strength"
       />

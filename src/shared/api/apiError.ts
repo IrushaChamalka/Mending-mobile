@@ -22,6 +22,8 @@ export interface ApiErrorOptions {
   type: ApiErrorType;
   message: string;
   status?: number | null;
+  /** The backend's machine-readable `code` (e.g. ACCOUNT_INACTIVE), when the error body has one. */
+  code?: string | null;
   serverMessages?: readonly string[];
   fieldErrors?: Readonly<Record<string, string>>;
   endpoint?: string | null;
@@ -36,6 +38,7 @@ const RETRYABLE_TYPES: readonly ApiErrorType[] = ['network', 'timeout', 'server'
 export class ApiError extends Error {
   readonly type: ApiErrorType;
   readonly status: number | null;
+  readonly code: string | null;
   readonly serverMessages: readonly string[];
   readonly fieldErrors: Readonly<Record<string, string>>;
   readonly endpoint: string | null;
@@ -47,6 +50,7 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.type = options.type;
     this.status = options.status ?? null;
+    this.code = options.code ?? null;
     this.serverMessages = options.serverMessages ?? [];
     this.fieldErrors = options.fieldErrors ?? {};
     this.endpoint = options.endpoint ?? null;
@@ -128,6 +132,13 @@ function readServerMessages(body: unknown): ServerErrorMessages {
   return { messages: [], isConstraintList: false };
 }
 
+/** The error body's `code` (backend dev passes it through its exception filter), or null. */
+function readServerCode(body: unknown): string | null {
+  if (!isRecord(body)) return null;
+  const { code } = body;
+  return typeof code === 'string' && code.trim().length > 0 ? code.trim() : null;
+}
+
 /** Assigns each backend message to the first field whose prefix it starts with; first message per field wins. */
 export function mapFieldErrors(
   messages: readonly string[],
@@ -194,6 +205,7 @@ export function apiErrorFromResponse(
   return new ApiError({
     type,
     status,
+    code: readServerCode(body),
     serverMessages: server.messages,
     fieldErrors,
     endpoint: request.endpoint,
@@ -208,11 +220,16 @@ export function apiErrorFromResponse(
 }
 
 /**
- * Why a `403` means the session can no longer be used (backend 83d287c): the account was
- * deactivated, or an admin reset the password and the account must set a new one. The backend's
- * error filter drops the `code` field, so the messages are what identify them.
+ * Why a `403` means the session can no longer be used: the account was deactivated, or an admin
+ * reset the password and the account must set a new one. Backend dev sends a `code` for both; the
+ * messages are the fallback for a server that drops it (83d287c did).
  */
 export type SessionBlockReason = 'accountInactive' | 'passwordChangeRequired';
+
+const SESSION_BLOCK_CODES: Readonly<Record<string, SessionBlockReason>> = {
+  ACCOUNT_INACTIVE: 'accountInactive',
+  PASSWORD_CHANGE_REQUIRED: 'passwordChangeRequired',
+};
 
 const SESSION_BLOCK_MESSAGES: Readonly<Record<string, SessionBlockReason>> = {
   'Account is deactivated': 'accountInactive',
@@ -222,6 +239,8 @@ const SESSION_BLOCK_MESSAGES: Readonly<Record<string, SessionBlockReason>> = {
 /** The reason a `403` ended the session, or null for an ordinary permission error. */
 export function sessionBlockReason(error: ApiError): SessionBlockReason | null {
   if (error.type !== 'forbidden') return null;
+  const byCode = error.code === null ? undefined : SESSION_BLOCK_CODES[error.code];
+  if (byCode !== undefined) return byCode;
   for (const message of error.serverMessages) {
     for (const [prefix, reason] of Object.entries(SESSION_BLOCK_MESSAGES)) {
       if (message.startsWith(prefix)) return reason;

@@ -1,7 +1,9 @@
 import { authApi } from '../../api';
 import { authRepository } from '../authRepository';
 
-jest.mock('../../api', () => ({ authApi: { login: jest.fn(), setFirstPassword: jest.fn() } }));
+jest.mock('../../api', () => ({
+  authApi: { login: jest.fn(), setFirstPassword: jest.fn(), refresh: jest.fn(), logout: jest.fn() },
+}));
 jest.mock('@/shared/lib/logger', () => ({
   logger: {
     debug: jest.fn(),
@@ -14,24 +16,31 @@ jest.mock('@/shared/lib/logger', () => ({
 
 const login = jest.mocked(authApi.login);
 const setFirstPassword = jest.mocked(authApi.setFirstPassword);
+const refresh = jest.mocked(authApi.refresh);
+const logout = jest.mocked(authApi.logout);
 
 describe('authRepository.login', () => {
   afterEach(() => {
     login.mockReset();
   });
 
-  it('sends the normalised identifier and returns the access token', async () => {
+  it('sends the normalised identifier and returns the session tokens', async () => {
     login.mockResolvedValue({
       accessToken: 'header.payload.signature',
+      refreshToken: 'refresh-token',
       tokenType: 'Bearer',
-      expiresIn: '7d',
+      expiresIn: '15m',
       mustChangePassword: false,
       user: { id: 'user-uuid', role: 'EMPLOYEE', userType: 'STAFF', mustChangePassword: false },
     });
 
     await expect(
       authRepository.login({ phone: '077 123 4567', password: 'secret1' }),
-    ).resolves.toEqual({ accessToken: 'header.payload.signature', mustChangePassword: false });
+    ).resolves.toEqual({
+      accessToken: 'header.payload.signature',
+      refreshToken: 'refresh-token',
+      mustChangePassword: false,
+    });
     expect(login).toHaveBeenCalledWith({ phone: '+94771234567', password: 'secret1' });
   });
 
@@ -52,7 +61,7 @@ describe('authRepository.login', () => {
 
     await expect(
       authRepository.login({ phone: '771234567', password: 'secret1' }),
-    ).resolves.toEqual({ accessToken: 'a.b.c', mustChangePassword: false });
+    ).resolves.toEqual({ accessToken: 'a.b.c', refreshToken: null, mustChangePassword: false });
   });
 
   it.each(['SUPERVISOR', 'ADMIN', 'SUPERADMIN'])(
@@ -88,16 +97,17 @@ describe('authRepository.setFirstPassword', () => {
     setFirstPassword.mockReset();
   });
 
-  it('sends the sign-in identifier, the temporary password and the new one, and returns the token', async () => {
+  it('sends the sign-in identifier, the temporary password and the new one, and returns the tokens', async () => {
     setFirstPassword.mockResolvedValue({
       accessToken: 'new.token.value',
+      refreshToken: 'new-refresh',
       mustChangePassword: false,
       user: { id: 'user-uuid', role: 'EMPLOYEE', mustChangePassword: false },
     });
 
     await expect(
       authRepository.setFirstPassword({ phone: '71 234 5674', password: 'temp123' }, 'Ruwan@2026'),
-    ).resolves.toBe('new.token.value');
+    ).resolves.toEqual({ accessToken: 'new.token.value', refreshToken: 'new-refresh' });
     expect(setFirstPassword).toHaveBeenCalledWith({
       phoneOrUserId: '+94712345674',
       temporaryPassword: 'temp123',
@@ -114,5 +124,44 @@ describe('authRepository.setFirstPassword', () => {
     await expect(
       authRepository.setFirstPassword({ phone: 'user00001', password: 'temp123' }, 'Jane@2026'),
     ).rejects.toMatchObject({ type: 'forbidden' });
+  });
+});
+
+describe('authRepository.refresh and logout', () => {
+  afterEach(() => {
+    refresh.mockReset();
+    logout.mockReset();
+  });
+
+  it('swaps the refresh token for the new pair', async () => {
+    refresh.mockResolvedValue({
+      accessToken: 'next.access.token',
+      refreshToken: 'next-refresh',
+      tokenType: 'Bearer',
+      expiresIn: '15m',
+      user: { id: 'user-uuid' },
+    });
+
+    await expect(authRepository.refresh('spent-refresh')).resolves.toEqual({
+      accessToken: 'next.access.token',
+      refreshToken: 'next-refresh',
+    });
+    expect(refresh).toHaveBeenCalledWith({ refreshToken: 'spent-refresh' });
+  });
+
+  it('rejects a refresh answer without a new refresh token (contract drift)', async () => {
+    refresh.mockResolvedValue({ accessToken: 'next.access.token' });
+
+    await expect(authRepository.refresh('spent-refresh')).rejects.toMatchObject({
+      type: 'server',
+    });
+  });
+
+  it('sends the refresh token with the ended session token to logout', async () => {
+    logout.mockResolvedValue(null);
+
+    await authRepository.logout('refresh-1', 'access.token');
+
+    expect(logout).toHaveBeenCalledWith({ refreshToken: 'refresh-1' }, 'access.token');
   });
 });

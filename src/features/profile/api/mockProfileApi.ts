@@ -1,7 +1,8 @@
 /** Mock profile api for EXPO_PUBLIC_USE_MOCK_API=true: the signed-in mock account as a profile DTO. */
 import {
-  createMockAccessToken,
+  createMockSessionTokens,
   getMockAccount,
+  mockNewPasswordErrors,
   getSessionUser,
   type UserRole,
 } from '@/features/auth';
@@ -18,7 +19,6 @@ const CHANGE_PASSWORD_ERRORS = {
 };
 /** Mock sign-in takes any 6+ character password, so only a shorter "current" one is wrong here. */
 const MOCK_MIN_CURRENT_LENGTH = 6;
-const NEW_PASSWORD_MIN_LENGTH = 8;
 
 const MOCK_CREATED_AT = '2026-10-05T11:00:00.000Z';
 
@@ -57,13 +57,9 @@ export const mockProfileApi: ProfileApi = {
   async changePassword(request) {
     await mockDelay();
     const http = { method: 'POST', url: endpoints.auth.changePassword };
-    if (request.newPassword.length < NEW_PASSWORD_MIN_LENGTH) {
-      throw mockApiError(
-        400,
-        [`New password must be at least ${NEW_PASSWORD_MIN_LENGTH} characters long`],
-        http,
-        CHANGE_PASSWORD_ERRORS,
-      );
+    const passwordErrors = mockNewPasswordErrors(request.newPassword);
+    if (passwordErrors.length > 0) {
+      throw mockApiError(400, passwordErrors, http, CHANGE_PASSWORD_ERRORS);
     }
     if (request.currentPassword.length < MOCK_MIN_CURRENT_LENGTH) {
       throw mockApiError(401, 'Current password does not match.', http, CHANGE_PASSWORD_ERRORS);
@@ -76,14 +72,15 @@ export const mockProfileApi: ProfileApi = {
         CHANGE_PASSWORD_ERRORS,
       );
     }
-    // Backend 83d287c answers with a fresh token; the interceptor lifts the message out.
+    // Backend dev answers with a new session (every other one is revoked); the interceptor lifts
+    // the message out.
     const user = getSessionUser();
     const account = user?.employeeId ? getMockAccount(user.employeeId) : undefined;
     if (!account) return null;
     return {
-      accessToken: createMockAccessToken(account),
+      ...createMockSessionTokens(account),
       tokenType: 'Bearer',
-      expiresIn: '7d',
+      expiresIn: '15m',
       mustChangePassword: false,
     };
   },

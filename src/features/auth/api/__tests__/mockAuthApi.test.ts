@@ -84,7 +84,7 @@ describe('mock accounts', () => {
 });
 
 describe('mockAuthApi.setFirstPassword', () => {
-  const temporary = { phone: '+94712345674', password: 'temp1234' };
+  const temporary = { phone: '+94712345674', password: 'Temp1234' };
 
   it('flags the account on its temporary password, then clears the flag once replaced', async () => {
     const first = mobileLoginResponseSchema.parse(await afterDelay(mockAuthApi.login(temporary)));

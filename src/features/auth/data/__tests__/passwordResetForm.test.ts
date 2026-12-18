@@ -58,10 +58,23 @@ describe('newPasswordFormSchema', () => {
     ).toEqual([['confirmPassword', 'Passwords do not match.']]);
   });
 
-  it('accepts a matching password of 8 or more characters', () => {
+  it('accepts a matching password of 8 or more characters with an uppercase letter and a number', () => {
     expect(
-      newPasswordFormSchema.safeParse({ newPassword: 'secret12', confirmPassword: 'secret12' })
+      newPasswordFormSchema.safeParse({ newPassword: 'Secret12', confirmPassword: 'Secret12' })
         .success,
     ).toBe(true);
+  });
+
+  it.each([
+    ['secret12', 'Password must contain an uppercase letter.'],
+    ['Secretpw', 'Password must contain a number.'],
+    ['Sec12', 'Password must be at least 8 characters.'],
+  ])('refuses %s as the backend would (backend dev rules)', (password, message) => {
+    const result = newPasswordFormSchema.safeParse({
+      newPassword: password,
+      confirmPassword: password,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([message]);
   });
 });

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import type { JSX, ReactNode } from 'react';
 import Toast from 'react-native-toast-message';
 
+import { adoptSessionTokens } from '@/features/auth';
 import { ApiError } from '@/shared/api/apiError';
 import { mockApiError } from '@/shared/api/mock';
 import { logger } from '@/shared/lib/logger';
@@ -28,7 +29,7 @@ jest.mock('@/features/submission', () => ({
   useSyncPill: () => ({ status: 'synced', pendingCount: 0, failedCount: 0 }),
 }));
 jest.mock('@/shared/lib/logger', () => ({ logger: { breadcrumb: jest.fn() } }));
-jest.mock('@/features/auth', () => ({ adoptAccessToken: jest.fn(() => Promise.resolve(true)) }));
+jest.mock('@/features/auth', () => ({ adoptSessionTokens: jest.fn(() => Promise.resolve(true)) }));
 jest.mock('../../data/profileRepository', () => ({
   profileRepository: { changePassword: jest.fn() },
 }));
@@ -105,6 +106,18 @@ describe('useChangePasswordViewModel', () => {
     expect(changePassword).toHaveBeenCalledWith(CURRENT, 'Kasun@2026');
     expect(Toast.show).toHaveBeenCalledWith({ type: 'success', text1: 'Password changed.' });
     expect(logger.breadcrumb).toHaveBeenCalledWith('password_changed');
+  });
+
+  it('switches to the new session the backend returns (it revoked the old one)', async () => {
+    const tokens = { accessToken: 'next.access.token', refreshToken: 'next-refresh' };
+    changePassword.mockResolvedValue(tokens);
+    await render(<ChangePasswordForm />, { wrapper: makeWrapper() });
+
+    await typeAndSave('Kasun@2026');
+
+    await waitFor(() => {
+      expect(adoptSessionTokens).toHaveBeenCalledWith(tokens);
+    });
   });
 
   it('returns to the profile when there is no screen to go back to', async () => {

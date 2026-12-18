@@ -9,14 +9,21 @@ import type { LoginCredentials } from '../types';
 
 import {
   mobileLoginResponseSchema,
+  refreshResponseSchema,
   type FirstTimePasswordRequestDto,
   type MobileLoginRequestDto,
   type MobileLoginResponseDto,
 } from './dto';
 
-/** What a successful login returns. */
-export interface LoginResult {
+/** The tokens of a session (backend dev: a 15-minute access token and a rotating refresh token). */
+export interface SessionTokens {
   accessToken: string;
+  /** Null when the server issued none (a temporary-password login, or a backend before dev). */
+  refreshToken: string | null;
+}
+
+/** What a successful login returns. */
+export interface LoginResult extends SessionTokens {
   /** The account still has its admin-issued temporary password. */
   mustChangePassword: boolean;
 }
@@ -48,15 +55,19 @@ export const authRepository = {
     assertEmployee(response, url);
     return {
       accessToken: response.accessToken,
+      refreshToken: response.refreshToken ?? null,
       mustChangePassword: response.mustChangePassword ?? response.user.mustChangePassword ?? false,
     };
   },
 
   /**
-   * Replaces the temporary password with the user's own and resolves to a fresh access token
+   * Replaces the temporary password with the user's own and resolves to the new session's tokens
    * (POST /auth/first-time-password). `credentials` are the ones that just signed in.
    */
-  async setFirstPassword(credentials: LoginCredentials, newPassword: string): Promise<string> {
+  async setFirstPassword(
+    credentials: LoginCredentials,
+    newPassword: string,
+  ): Promise<SessionTokens> {
     const url = endpoints.auth.firstTimePassword;
     const request: FirstTimePasswordRequestDto = {
       phoneOrUserId: toLoginIdentifier(credentials.phone),
@@ -69,6 +80,25 @@ export const authRepository = {
       url,
     );
     assertEmployee(response, url);
-    return response.accessToken;
+    return { accessToken: response.accessToken, refreshToken: response.refreshToken ?? null };
+  },
+
+  /**
+   * Swaps a refresh token for a new pair (POST /auth/refresh). The old refresh token is spent
+   * either way: the backend revokes the whole session if it is ever sent again.
+   */
+  async refresh(refreshToken: string): Promise<SessionTokens> {
+    const url = endpoints.auth.refresh;
+    const response = parseResponse(
+      refreshResponseSchema,
+      await authApi.refresh({ refreshToken }),
+      url,
+    );
+    return { accessToken: response.accessToken, refreshToken: response.refreshToken };
+  },
+
+  /** Revokes the session's refresh token on the server (POST /auth/logout). */
+  async logout(refreshToken: string, accessToken: string): Promise<void> {
+    await authApi.logout({ refreshToken }, accessToken);
   },
 };

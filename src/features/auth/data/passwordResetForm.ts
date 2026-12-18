@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { PASSWORD_MIN_LENGTH } from '@/shared/utils/passwordStrength';
+import { newPasswordRuleError } from '@/shared/utils/passwordStrength';
 
 import { isPhoneIdentifier, toLoginIdentifier } from '../domain/loginIdentifier';
 
@@ -20,14 +20,15 @@ export const forgotPasswordFormSchema = z.object({
 
 export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordFormSchema>;
 
-/** New password (E 1.6): the login's minimum length, typed twice. */
+/** New password (E 1.6): the backend's new-password rules (newPasswordRuleError), typed twice. */
 export const newPasswordFormSchema = z
   .object({
     newPassword: z
       .string()
       .min(1, { error: 'Enter a new password.' })
-      .min(PASSWORD_MIN_LENGTH, {
-        error: `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`,
+      .superRefine((value, context) => {
+        const error = value.length === 0 ? null : newPasswordRuleError(value);
+        if (error !== null) context.addIssue({ code: 'custom', message: error });
       }),
     confirmPassword: z.string().min(1, { error: 'Confirm your new password.' }),
   })

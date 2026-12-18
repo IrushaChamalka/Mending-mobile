@@ -27,13 +27,15 @@ export interface ChangePasswordRequestDto {
 }
 
 /**
- * `data` of POST /api/v1/auth/change-password. Since backend 83d287c it carries a fresh 7-day token
- * (`{ accessToken, tokenType, expiresIn, mustChangePassword: false }`; the interceptor lifts the
- * message out). Before that, `data` was null, which is still accepted.
+ * `data` of POST /api/v1/auth/change-password (the interceptor lifts the message out). Backend dev
+ * revokes every session of the user and returns a new one: `{ accessToken, refreshToken,
+ * tokenType, expiresIn, mustChangePassword: false, user }`. 83d287c sent the access token only, and
+ * earlier builds `null`; both are still accepted.
  */
 export const changePasswordResponseSchema = z
   .object({
     accessToken: z.string().min(1).optional(),
+    refreshToken: z.string().min(1).optional(),
     tokenType: z.string().optional(),
     expiresIn: z.string().optional(),
     mustChangePassword: z.boolean().optional(),

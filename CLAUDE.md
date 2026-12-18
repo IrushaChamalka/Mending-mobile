@@ -48,7 +48,7 @@ Every feature under `src/features/<name>/` uses the same layout:
 - The api/ layer returns `unknown`; the data/ layer validates it with `parseResponse(schema, payload, url)`, which reports contract drift to Sentry. Mock api implementations fail through `mockApiError`, so they produce the same ApiErrors as the server.
 - List payloads go through `parseItems`, so one row that breaks the schema is dropped and reported instead of hiding the whole list.
 - Explicit sign-out lives in the profile view-model. It warns while the user has unsent submissions or offline accepts, then calls `discardUploadsOf(user.id)` and `endSession('signedOut')`, which deletes the token and clears the query cache in memory and on disk.
-- The session belongs to the auth feature (`initializeSession`, `endSession`). The HTTP client reaches it through `configureHttpAuth`, so `shared/` never imports a feature. A `401` ends the session (no refresh endpoint yet); the upload queue is never cleared by an expired session.
+- The session belongs to the auth feature (`initializeSession`, `endSession`). The HTTP client reaches it through `configureHttpAuth`, so `shared/` never imports a feature. Access tokens last 15 minutes (backend dev): a `401` renews the session once with the rotating refresh token (`POST /auth/refresh`, one renewal at a time, because a reused refresh token revokes the whole session) and retries; only a refused renewal ends the session, and a renewal that cannot be tried (offline) keeps it. Both tokens live in SecureStore. The upload queue is never cleared by an expired session.
 
 ## Design and styling
 

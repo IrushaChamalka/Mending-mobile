@@ -257,4 +257,63 @@ describe('createHttpClient', () => {
     expect(bridge.refreshAccessToken).not.toHaveBeenCalled();
     expect(bridge.onSessionExpired).not.toHaveBeenCalled();
   });
+
+  it('keeps the session and fails with the renewal error when the renewal cannot be tried', async () => {
+    const bridge = bridgeWithToken('expired');
+    const offline = new ApiError({ type: 'network', message: 'offline' });
+    bridge.refreshAccessToken.mockRejectedValue(offline);
+    const { adapter } = fakeServer(() => failure(401, 'Session has been revoked or expired.'));
+    const client = createHttpClient({
+      baseURL: 'http://api',
+      getAuthBridge: () => bridge,
+      adapter,
+    });
+
+    await expect(client.get('/api/v1/orders/my-tasks')).rejects.toBe(offline);
+    expect(bridge.onSessionExpired).not.toHaveBeenCalled();
+    expect(bridge.getAccessToken()).toBe('expired');
+  });
+
+  it('sends an explicit authToken without touching the session on failure (sign-out)', async () => {
+    const bridge = bridgeWithToken(null);
+    const { adapter, requests } = fakeServer(() => failure(401, 'Session has been revoked.'));
+    const client = createHttpClient({
+      baseURL: 'http://api',
+      getAuthBridge: () => bridge,
+      adapter,
+    });
+
+    await expect(
+      client.post('/api/v1/auth/logout', { refreshToken: 'r' }, { authToken: 'ended' }),
+    ).rejects.toMatchObject({ type: 'unauthorized' });
+    expect(authHeader(requests[0])).toBe('Bearer ended');
+    expect(bridge.refreshAccessToken).not.toHaveBeenCalled();
+    expect(bridge.onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('reads the error code, and a 403 code ends the session even with another message', async () => {
+    const bridge = bridgeWithToken('valid');
+    const { adapter } = fakeServer(() => ({
+      status: 403,
+      body: {
+        success: false,
+        statusCode: 403,
+        message: 'Your account was switched off.',
+        error: 'AccountInactive',
+        code: 'ACCOUNT_INACTIVE',
+        timestamp: 'now',
+      },
+    }));
+    const client = createHttpClient({
+      baseURL: 'http://api',
+      getAuthBridge: () => bridge,
+      adapter,
+    });
+
+    await expect(client.get('/api/v1/employee/profile')).rejects.toMatchObject({
+      type: 'forbidden',
+      code: 'ACCOUNT_INACTIVE',
+    });
+    expect(bridge.onSessionBlocked).toHaveBeenCalledWith('accountInactive');
+  });
 });
