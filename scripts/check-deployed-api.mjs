@@ -5,10 +5,10 @@
  *   node scripts/check-deployed-api.mjs [baseUrl]      (default: http://3.88.233.218:3000)
  *
  * How it decides: Nest answers an unknown route with `404 Cannot <METHOD> <path>` before any guard
- * runs, so a protected route that exists answers `401` to a request without a token. The two public
- * auth routes get deliberately invalid input (a made-up identifier, an empty body), so no account is
- * touched; they count toward the 5-per-minute login limit, so the script sends one request each.
- * Nothing is created or changed on the server.
+ * runs, so a protected route that exists answers `401` to a request without a token. The public
+ * auth routes get deliberately invalid input (a made-up identifier, an empty body, no refresh
+ * token), so no account or session is touched; they count toward the login and refresh rate
+ * limits, so the script sends one request each. Nothing is created or changed on the server.
  *
  * Paths mirror src/shared/api/endpoints.ts (keep them in step). Exit code 1 when a route the app
  * uses is missing or answers something unexpected.
@@ -46,6 +46,23 @@ const CHECKS = [
   },
   {
     kind: 'app',
+    name: 'Refresh session (backend dev)',
+    method: 'POST',
+    path: `${API}/auth/refresh`,
+    body: {},
+    expect: [401],
+    expectMessage: 'Refresh token is required',
+  },
+  {
+    kind: 'app',
+    name: 'Sign out (backend dev)',
+    method: 'POST',
+    path: `${API}/auth/logout`,
+    body: {},
+    expect: [401],
+  },
+  {
+    kind: 'app',
     name: 'Change password',
     method: 'POST',
     path: `${API}/auth/change-password`,
@@ -64,6 +81,20 @@ const CHECKS = [
     name: 'Supervisor profile',
     method: 'GET',
     path: `${API}/supervisor/profile`,
+    expect: [401],
+  },
+  {
+    kind: 'app',
+    name: 'Teams and supervisors',
+    method: 'GET',
+    path: `${API}/employee/groups`,
+    expect: [401],
+  },
+  {
+    kind: 'app',
+    name: 'Profile picture upload',
+    method: 'POST',
+    path: `${API}/storage/profile-picture`,
     expect: [401],
   },
   { kind: 'app', name: 'My tasks', method: 'GET', path: `${API}/orders/my-tasks`, expect: [401] },
@@ -129,11 +160,12 @@ const CHECKS = [
     expect: [404],
   },
   {
-    kind: 'proposed',
-    name: 'Payout account',
-    method: 'GET',
-    path: `${API}/employee/payout-account`,
-    expect: [404],
+    kind: 'marker',
+    name: 'Sign out everywhere (added on dev)',
+    method: 'POST',
+    path: `${API}/auth/logout-all`,
+    body: {},
+    expect: [401],
   },
   {
     kind: 'marker',
@@ -228,12 +260,13 @@ for (const { check, result } of results) {
 
 const failures = results.filter(({ check, result }) => check.kind === 'app' && !result.ok);
 const markers = results.filter(({ check }) => check.kind === 'marker');
-// The first two markers separate 83d287c from older builds.
-const on83 = markers.slice(0, 2).every(({ result }) => result.ok);
+// The first marker is only on dev; the next two separate 83d287c from older builds.
+const onDev = markers[0]?.result.ok === true;
+const on83 = markers.slice(1, 3).every(({ result }) => result.ok);
 console.log(
   `\nApp routes: ${results.filter(({ check }) => check.kind === 'app').length - failures.length} hit, ${failures.length} failed.`,
 );
 console.log(
-  `Deployed build looks like ${on83 ? '83d287c or later' : 'an older commit than 83d287c'}.`,
+  `Deployed build looks like ${onDev ? 'backend dev (refresh tokens)' : on83 ? '83d287c or later, before dev' : 'an older commit than 83d287c'}.`,
 );
 process.exitCode = failures.length > 0 ? 1 : 0;

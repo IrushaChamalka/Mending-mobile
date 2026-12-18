@@ -24,9 +24,9 @@
 | `E 5.3 Review request`           | `(tabs)/withdraw/review`                                             | Mock only.                                                                                                              |
 | `E 5.4 Request sent`             | `(tabs)/withdraw/sent`                                               | Mock only.                                                                                                              |
 | `E 5.5 Withdrawal history table` | `(tabs)/withdraw/history`                                            | Built; real data = admin-recorded payments (all Paid).                                                                  |
-| `E 6.1 Profile`                  | `(tabs)/profile`                                                     | Built; Payout account row mock only.                                                                                    |
+| `E 6.1 Profile`                  | `(tabs)/profile`                                                     | Built; Team and Supervisor from the employee's groups; bank details and photo added (backend dev).                      |
 
-Undesigned screens kept from the earlier build: camera (`capture/[id]`), submit form and "Work submitted" (`submit/[id]`), sync center (`sync`). Undesigned and new: payout account detail (`profile/payout-account`, `withdraw/payout-account`), change password (reuses E 1.6), the period sheet.
+Undesigned screens kept from the earlier build: camera (`capture/[id]`), submit form and "Work submitted" (`submit/[id]`), sync center (`sync`). Undesigned and new: change password (reuses E 1.6), the period sheet, and for backend dev: edit personal details (`profile/edit`), bank details (`profile/bank-details`) with the once-per-sign-in bank reminder dialog, and the front-camera profile photo (`profile-photo`, reuses the tally-sheet camera and photo review).
 
 ## E2. Navigation
 

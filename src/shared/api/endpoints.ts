@@ -1,6 +1,6 @@
 /**
- * Every backend path the app calls, matching docs/API_CONTRACT.md (backend branch
- * feature/tecnyne-10-14-2026-TEC9-91 at 38cf43c). Add new paths here, never inline in feature code.
+ * Every backend path the app calls, matching docs/API_CONTRACT.md (backend branch `dev` at
+ * 827fb5d). Add new paths here, never inline in feature code.
  *
  * `proposed` paths do not exist on the backend yet (API_CONTRACT §9). Only the mock apis answer them,
  * and the screens that use them are hidden by `shared/config/features` against the real backend.

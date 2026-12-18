@@ -80,7 +80,7 @@ The backend listens on port 3000 by default. Set `EXPO_PUBLIC_API_URL` according
 | Physical device      | `http://<your computer's LAN IP>:3000`, with the phone on the same Wi-Fi                                                            |
 | Android phone on USB | `http://localhost:3000`; `npm run android` first runs `adb reverse` for port 3000 and for 9090, where a local S3 mock serves photos |
 
-`../backend-local/LOCAL_DEVELOPMENT.md` runs the backend branch the app is built against (`feature/tecnyne-10-14-2026-TEC9-91`), its database and an S3 mock in Docker, with mobile test data and real response samples in `../backend-local/samples/`.
+`../backend-local/LOCAL_DEVELOPMENT.md` runs an older copy of the backend (`feature/tecnyne-10-14-2026-TEC9-91` at `a3d3272`), its database and an S3 mock in Docker, with mobile test data and real response samples in `../backend-local/samples/`. The app is now built against the backend's `dev` branch (`docs/API_CONTRACT.md` §16): that copy has no refresh tokens, bank details or groups, so test those against a `dev` deployment.
 
 Cleartext HTTP is allowed in development builds, and in internal test builds that opt in with `EXPO_PUBLIC_ALLOW_INSECURE_HTTP=true` (the `hosted-test` profile). Otherwise preview and production builds must use HTTPS: the env check refuses an `http://` URL. Restart Metro with `npm start -- --clear` after changing `.env`, because Expo inlines the values when it bundles.
 
