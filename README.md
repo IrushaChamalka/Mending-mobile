@@ -172,17 +172,33 @@ The EAS project is `@irusha/stitchflow` (`extra.eas.projectId` in `app.config.ts
 | `hosted-test` | Internal test APK against the HTTP-only hosted backend `http://3.88.233.218:3000` (cleartext allowed, see below) |
 | `production`  | Store build (Android App Bundle), build number incremented by EAS                                                |
 
-### Test APK against the hosted backend
+### Building an APK (any Mac or Linux machine, no account needed)
+
+Anyone with a clone of this repository can build an installable APK with one command. Nothing needs to be installed first apart from `curl`, `tar` and `unzip` (already on macOS and most Linux systems; on Windows, run the scripts inside WSL with Ubuntu):
+
+```sh
+scripts/build-test-apk.sh         # test build      -> dist/stitchflow-test-<version>-<build>.apk
+scripts/build-production-apk.sh   # production demo -> dist/stitchflow-production-<version>-<build>.apk
+```
+
+Each run:
+
+1. **Downloads whatever is missing**, once, into `~/.stitchflow-build` (Node 22, JDK 17, the Android command-line tools, then the Android platform, build tools and NDK that React Native asks for), accepts the Android SDK licenses and installs the npm packages from `package-lock.json`. Tools already on the machine are reused (`ANDROID_HOME`, `JAVA_HOME`, the default SDK folder, `node` on `PATH`). The first build downloads a few GB and takes 15–30 minutes; later builds take a few minutes.
+2. **Raises the build number** (Android `versionCode`): minutes since 2026-01-01 UTC, so every build is higher than the one before, on any machine, with nothing to commit. Profile shows it as "StitchFlow 1.0.0 (505935)". `BUILD_NUMBER=<n>` sets it by hand.
+3. **Regenerates `android/`** from `app.config.ts` and builds a release APK with Gradle, **signed with the public React Native debug key** (`android/app/debug.keystore`, the same file on every machine). So any build installs over an older one from anyone, without sharing a key, but these APKs must never go to a store.
+
+Both point at the hosted backend `http://3.88.233.218:3000`; `EXPO_PUBLIC_API_URL=<url>` changes it (`.env` is not used). For now "production" is a demo build that differs from the test build only in its name, unless it is given an `https://` backend, when it runs with `EXPO_PUBLIC_APP_ENV=production`. Other settings: `ARCHITECTURES=arm64-v8a,armeabi-v7a,x86_64` adds the emulator, `KEEP_ANDROID=1` skips regenerating `android/`, and `STITCHFLOW_TOOLS_DIR` moves the download folder. Install with `adb install -r <apk>` or by opening the file on the phone.
+
+### Release build with the app's private key (later)
 
 ```sh
 npx eas-cli@latest build --platform android --profile hosted-test   # cloud build, download link when done
-scripts/build-release-apk.sh                                          # local build, signed with the EAS-managed release key
-scripts/build-test-apk.sh                                             # local build, debug key; no EAS login needed
+scripts/build-production-eas.sh                                       # local build with eas build --local
 ```
 
-Both local builds need Bun, JDK 17 and an Android SDK with the NDK. `build-release-apk.sh` runs `eas build --local` on this machine, so it also needs `eas login`. It downloads the app's signing key from EAS for the build, and the APK can be installed over earlier builds signed with that key, including cloud builds. It uses the profile's env from `eas.json`, not `.env`, and builds only phone ABIs unless `ARCHITECTURES` says otherwise. `build-test-apk.sh` signs with the debug keystore, so its APK can never be published or updated by a properly signed build.
+These sign with the app's release key kept by EAS, so their APKs update each other, but not the debug-key builds above (Android refuses an update signed with another key: uninstall first). They need an Expo account with access to `@irusha/stitchflow` (`build-production-eas.sh` asks you to sign in, or uses `EXPO_TOKEN`); everything else is downloaded as for the other scripts. The build number is EAS's own counter, raised on every build (`autoIncrement` in `eas.json`). They use the profile's env from `eas.json`, not `.env`.
 
-The hosted backend serves plain HTTP, so this profile sets `EXPO_PUBLIC_ALLOW_INSECURE_HTTP=true` (the env check otherwise demands `https://` outside development) and `app.config.ts` adds Android's `usesCleartextTraffic` because the API URL is `http://`. Neither happens for an `https://` URL, and the env check refuses the opt-in in a production build. The hosted server runs the same API as `feature/tecnyne-10-14-2026-TEC9-91`; it has no withdrawal-request, payout-account or password-reset endpoints, so those screens stay hidden as against any real backend.
+The hosted backend serves plain HTTP, so these builds set `EXPO_PUBLIC_ALLOW_INSECURE_HTTP=true` (the env check otherwise demands `https://` outside development) and `app.config.ts` adds Android's `usesCleartextTraffic` because the API URL is `http://`. Neither happens for an `https://` URL, and the env check refuses the opt-in in a production build. The hosted server ran `83d287c` on 2026-12-18 (not yet the backend's `dev` branch, see `docs/API_CONTRACT.md` §16.6); it has no withdrawal-request or password-reset endpoints, so those screens stay hidden as against any real backend.
 
 Set `EXPO_PUBLIC_API_URL` (HTTPS) and `EXPO_PUBLIC_SENTRY_DSN` as EAS environment variables for the preview and production environments. Add `SENTRY_AUTH_TOKEN` as a secret with `SENTRY_ORG` and `SENTRY_PROJECT` to upload source maps.
 

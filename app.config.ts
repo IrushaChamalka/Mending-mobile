@@ -6,6 +6,17 @@ const APP_NAME = 'StitchFlow';
 const APPLICATION_ID = 'com.technyne.stitchflow';
 
 /**
+ * The Android versionCode for a local build: the build scripts set APP_BUILD_NUMBER to a new,
+ * higher number on every build (scripts/lib/toolchain.sh), so each APK installs over the last one.
+ * Without it the native default (1) applies. EAS builds ignore it: EAS keeps its own counter
+ * (eas.json "appVersionSource": "remote").
+ */
+function buildNumber(): number | undefined {
+  const value = Number(process.env.APP_BUILD_NUMBER);
+  return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+/**
  * Android release builds refuse plain-HTTP requests. Internal test builds that point at the
  * HTTP-only hosted backend (eas.json "hosted-test", scripts/build-test-apk.sh) need them, so this
  * turns cleartext on only when the bundled API URL is http://. Builds with an https:// URL never
@@ -36,6 +47,7 @@ const appConfig = ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: APPLICATION_ID,
+    versionCode: buildNumber(),
     adaptiveIcon: {
       backgroundColor: '#FFFFFF',
       foregroundImage: './assets/android-icon-foreground.png',

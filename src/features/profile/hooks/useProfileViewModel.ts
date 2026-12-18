@@ -9,7 +9,7 @@ import {
   type SyncPillState,
 } from '@/features/submission';
 import { usePendingAcceptCount } from '@/features/tasks';
-import { appInfo } from '@/shared/config/appInfo';
+import { appVersionLabel } from '@/shared/config/appInfo';
 import { formatPhoneNumber } from '@/shared/utils/phone';
 
 import {
@@ -45,7 +45,7 @@ export interface ProfileViewModel {
   /** "Commercial Bank •••• 4567", or "Not added" when incomplete. */
   bankSummary: string;
   hasBankDetails: boolean;
-  /** "StitchFlow 1.0.0", under the sign-out button. */
+  /** "StitchFlow 1.0.0 (504832)", under the sign-out button. */
   appVersion: string;
   syncPill: SyncPillState;
   /** The confirmation is open: unsent work would be deleted by signing out. */
@@ -109,7 +109,7 @@ export function useProfileViewModel(): ProfileViewModel {
     supervisor: membership.supervisor,
     bankSummary: bankSummary(profile) ?? 'Not added',
     hasBankDetails: hasCompleteBankDetails(profile),
-    appVersion: `${appInfo.name} ${appInfo.version}`,
+    appVersion: appVersionLabel(),
     syncPill,
     isConfirmingSignOut,
     signOutMessage: warning ?? SIGN_OUT_NOW_SAFE,

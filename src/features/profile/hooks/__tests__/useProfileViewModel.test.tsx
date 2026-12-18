@@ -32,7 +32,9 @@ jest.mock('@/features/submission', () => ({
   discardUploadsOf: jest.fn(),
 }));
 jest.mock('@/features/tasks', () => ({ usePendingAcceptCount: () => mockState.pendingAccepts }));
-jest.mock('@/shared/config/appInfo', () => ({ appInfo: { name: 'StitchFlow', version: '1.4.2' } }));
+jest.mock('@/shared/config/appInfo', () => ({
+  appVersionLabel: () => 'StitchFlow 1.4.2 (504832)',
+}));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('../../data/profileRepository', () => ({
   profileRepository: { fetchProfile: jest.fn() },
@@ -76,7 +78,7 @@ describe('useProfileViewModel', () => {
       phone: '+94 77 123 4567',
       age: '28',
       gender: 'Male',
-      appVersion: 'StitchFlow 1.4.2',
+      appVersion: 'StitchFlow 1.4.2 (504832)',
     });
   });
 
