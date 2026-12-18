@@ -18,14 +18,21 @@ function makeViewModel(overrides: Partial<ProfileViewModel> = {}): ProfileViewMo
     phone: '+94 77 123 4567',
     age: '28',
     gender: 'Male',
+    email: 'kasun@example.com',
+    nic: '981234567V',
+    team: 'Mending Team A',
+    supervisor: 'Jane Smith',
+    bankSummary: 'Commercial Bank •••• 4567',
+    hasBankDetails: true,
     appVersion: 'StitchFlow 1.0.0',
-    showPayoutAccount: true,
     syncPill: { status: 'synced', pendingCount: 0, failedCount: 0 },
     isConfirmingSignOut: false,
     signOutMessage: '',
     isSigningOut: false,
     openSyncCenter: jest.fn(),
-    openPayoutAccount: jest.fn(),
+    openEditProfile: jest.fn(),
+    openBankDetails: jest.fn(),
+    openPhotoCapture: jest.fn(),
     openChangePassword: jest.fn(),
     signOut: jest.fn(),
     confirmSignOut: jest.fn(),
@@ -43,18 +50,34 @@ describe('ProfileScreen', () => {
     expect(screen.getByText('Kasun Fernando')).toBeTruthy();
     expect(screen.getByText('Employee')).toBeTruthy();
     expect(screen.getByText('28')).toBeTruthy();
+    expect(screen.getByText('Mending Team A')).toBeTruthy();
+    expect(screen.getByText('Jane Smith')).toBeTruthy();
+    expect(screen.getByText('Commercial Bank •••• 4567')).toBeTruthy();
 
+    await fireEvent.press(screen.getByTestId('profile-edit'));
+    expect(viewModel.openEditProfile).toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('profile-bank-details'));
+    expect(viewModel.openBankDetails).toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId('profile-change-password'));
     expect(viewModel.openChangePassword).toHaveBeenCalled();
-    await fireEvent.press(screen.getByTestId('profile-payout-account'));
-    expect(viewModel.openPayoutAccount).toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('profile-change-photo'));
+    expect(viewModel.openPhotoCapture).toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId('profile-sign-out'));
     expect(viewModel.signOut).toHaveBeenCalled();
   });
 
-  it('hides the payout account against a backend without it', async () => {
-    useProfileViewModel.mockReturnValue(makeViewModel({ showPayoutAccount: false }));
+  it('leaves out the team rows when the employee has no team', async () => {
+    useProfileViewModel.mockReturnValue(makeViewModel({ team: null, supervisor: null }));
     await render(<ProfileScreen />);
-    expect(screen.queryByTestId('profile-payout-account')).toBeNull();
+    expect(screen.queryByText('Team')).toBeNull();
+    expect(screen.queryByText('Supervisor')).toBeNull();
+  });
+
+  it('asks for bank details when none are on file', async () => {
+    useProfileViewModel.mockReturnValue(
+      makeViewModel({ hasBankDetails: false, bankSummary: 'Not added' }),
+    );
+    await render(<ProfileScreen />);
+    expect(screen.getByText('Add bank details')).toBeTruthy();
   });
 });

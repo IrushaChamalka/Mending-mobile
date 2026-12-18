@@ -1,20 +1,11 @@
 import { z } from 'zod';
 
 /**
- * PROPOSED shapes. The backend has no withdrawal-request or payout-account endpoints yet
- * (API_CONTRACT §9, Gaps 22–23). Only the mock api serves them, behind `features.withdrawalRequests`
- * and `features.payoutAccount`. Update these when the backend team publishes the real contract.
+ * PROPOSED shapes. The backend has no withdrawal-request endpoints yet (API_CONTRACT §9, Gap 22).
+ * Only the mock api serves them, behind `features.withdrawalRequests`. Since backend dev the bank
+ * account is on the employee's profile, so a request names no account: the backend pays to the
+ * one on file. Update these when the backend team publishes the real contract.
  */
-export const payoutAccountSchema = z.object({
-  id: z.string().min(1),
-  bankName: z.string(),
-  /** Short bank name for tight rows, e.g. "BOC". */
-  bankCode: z.string(),
-  branchName: z.string().nullish(),
-  accountHolderName: z.string(),
-  accountNumberLast4: z.string(),
-  verified: z.boolean(),
-});
 
 export const WITHDRAWAL_STATUSES = ['PENDING', 'PAID', 'REJECTED'] as const;
 
@@ -28,10 +19,12 @@ export const withdrawalSchema = z.object({
   requestedAt: z.string(),
   decidedAt: z.string().nullish(),
   rejectionReason: z.string().nullish(),
-  payoutAccount: payoutAccountSchema.pick({
-    bankName: true,
-    bankCode: true,
-    accountNumberLast4: true,
+  /** The account it was (or will be) paid to, as it was at the time. */
+  payoutAccount: z.object({
+    bankName: z.string(),
+    /** Short bank name for tight rows, e.g. "BOC". */
+    bankCode: z.string(),
+    accountNumberLast4: z.string(),
   }),
 });
 
@@ -43,8 +36,6 @@ export const withdrawalListSchema = z.object({
 /** Body of POST /employee/withdrawals (proposed). */
 export interface CreateWithdrawalRequestDto {
   amount: number;
-  payoutAccountId: string;
 }
 
-export type PayoutAccountDto = z.infer<typeof payoutAccountSchema>;
 export type WithdrawalDto = z.infer<typeof withdrawalSchema>;

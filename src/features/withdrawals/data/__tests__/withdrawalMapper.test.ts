@@ -1,9 +1,5 @@
-import {
-  makePayoutAccountDto,
-  makeSalaryPayment,
-  makeWithdrawalDto,
-} from '../../__fixtures__/withdrawalFixtures';
-import { paymentToWithdrawal, toPayoutAccount, toWithdrawal } from '../withdrawalMapper';
+import { makeSalaryPayment, makeWithdrawalDto } from '../../__fixtures__/withdrawalFixtures';
+import { paymentToWithdrawal, toWithdrawal } from '../withdrawalMapper';
 
 describe('toWithdrawal', () => {
   it('maps a request to the app model', () => {
@@ -39,25 +35,6 @@ describe('toWithdrawal', () => {
     expect(toWithdrawal(makeWithdrawalDto({ requestedAt: '2026-10-09T23:30:00.000Z' })).date).toBe(
       '2026-10-09',
     );
-  });
-});
-
-describe('toPayoutAccount', () => {
-  it('maps the account', () => {
-    expect(toPayoutAccount(makePayoutAccountDto())).toEqual({
-      id: 'acc0b0c0-4421-4000-8000-000000004421',
-      bankName: 'Bank of Ceylon',
-      bankCode: 'BOC',
-      branchName: 'Biyagama',
-      accountHolderName: 'Kasun Fernando',
-      last4: '4421',
-      verified: true,
-    });
-  });
-
-  it('treats a missing or blank branch as none', () => {
-    expect(toPayoutAccount(makePayoutAccountDto({ branchName: null })).branchName).toBeNull();
-    expect(toPayoutAccount(makePayoutAccountDto({ branchName: ' ' })).branchName).toBeNull();
   });
 });
 

@@ -26,6 +26,10 @@ export const endpoints = {
   profile: {
     employee: `${API}/employee/profile`,
     supervisor: `${API}/supervisor/profile`,
+    /** The employee's teams (groups) and each team's supervisor. */
+    groups: `${API}/employee/groups`,
+    /** Multipart `file`: replaces the signed-in user's own profile picture. */
+    picture: `${API}/storage/profile-picture`,
   },
   tasks: {
     myTasks: `${API}/orders/my-tasks`,
@@ -45,7 +49,6 @@ export const endpoints = {
     passwordResetVerify: `${API}/auth/mobile/password-reset/verify`,
     passwordResetComplete: `${API}/auth/mobile/password-reset/complete`,
     withdrawals: `${API}/employee/withdrawals`,
-    payoutAccount: `${API}/employee/payout-account`,
   },
 } as const;
 

@@ -12,3 +12,11 @@ export function useSessionUser(): SessionUser | null {
 export function useSignOutReason(): SignOutReason | null {
   return useSessionStore((state) => state.signOutReason);
 }
+
+export function useBankPromptDismissed(): boolean {
+  return useSessionStore((state) => state.bankPromptDismissed);
+}
+
+export function useDismissBankPrompt(): () => void {
+  return useSessionStore((state) => state.dismissBankPrompt);
+}

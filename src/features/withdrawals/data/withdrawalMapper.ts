@@ -2,9 +2,9 @@ import type { PaymentMethod, SalaryPayment } from '@/features/earnings';
 import { toLocalCalendarDate } from '@/shared/utils/date';
 
 import { formatAccountShort } from '../domain/withdrawalRules';
-import type { PayoutAccount, Withdrawal, WithdrawalStatus } from '../types';
+import type { Withdrawal, WithdrawalStatus } from '../types';
 
-import type { PayoutAccountDto, WithdrawalDto } from './dto';
+import type { WithdrawalDto } from './dto';
 
 const STATUS_BY_DTO: Record<WithdrawalDto['status'], WithdrawalStatus> = {
   PENDING: 'pending',
@@ -20,18 +20,6 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   OTHER: 'Payout',
 };
 
-export function toPayoutAccount(dto: PayoutAccountDto): PayoutAccount {
-  return {
-    id: dto.id,
-    bankName: dto.bankName,
-    bankCode: dto.bankCode,
-    branchName: dto.branchName?.trim() || null,
-    accountHolderName: dto.accountHolderName,
-    last4: dto.accountNumberLast4,
-    verified: dto.verified,
-  };
-}
-
 export function toWithdrawal(dto: WithdrawalDto): Withdrawal {
   return {
     id: dto.id,
@@ -39,10 +27,10 @@ export function toWithdrawal(dto: WithdrawalDto): Withdrawal {
     amount: dto.amount,
     status: STATUS_BY_DTO[dto.status],
     date: toLocalCalendarDate(dto.requestedAt),
-    accountLabel: formatAccountShort({
-      bankCode: dto.payoutAccount.bankCode,
-      last4: dto.payoutAccount.accountNumberLast4,
-    }),
+    accountLabel: formatAccountShort(
+      dto.payoutAccount.bankCode,
+      dto.payoutAccount.accountNumberLast4,
+    ),
     rejectionReason: dto.rejectionReason?.trim() || null,
   };
 }

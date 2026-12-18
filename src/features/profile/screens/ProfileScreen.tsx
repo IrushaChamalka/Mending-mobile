@@ -16,7 +16,7 @@ import {
 import { ProfileSummary } from '../components/ProfileSummary';
 import { useProfileViewModel } from '../hooks/useProfileViewModel';
 
-/** Profile (E 6.1): details, payout account, change password and sign-out. */
+/** Profile (E 6.1): details, photo, personal and bank details, change password and sign-out. */
 export default function ProfileScreen(): JSX.Element {
   const viewModel = useProfileViewModel();
   const { syncPill } = viewModel;
@@ -45,26 +45,37 @@ export default function ProfileScreen(): JSX.Element {
         name={viewModel.name}
         roleLabel={viewModel.roleLabel}
         imageUrl={viewModel.imageUrl}
+        onChangePhoto={viewModel.openPhotoCapture}
       />
       <InfoRows
         rows={[
           { label: 'Employee ID', value: viewModel.employeeId },
           { label: 'Phone', value: viewModel.phone },
+          ...(viewModel.team ? [{ label: 'Team', value: viewModel.team }] : []),
+          ...(viewModel.supervisor ? [{ label: 'Supervisor', value: viewModel.supervisor }] : []),
           { label: 'Age', value: viewModel.age },
           { label: 'Gender', value: viewModel.gender },
+          { label: 'Email', value: viewModel.email },
+          { label: 'NIC', value: viewModel.nic },
+          { label: 'Bank', value: viewModel.bankSummary },
         ]}
         style={styles.details}
         testID="profile-details"
       />
-      {viewModel.showPayoutAccount ? (
-        <SettingsRow
-          icon="bank"
-          label="Payout account"
-          onPress={viewModel.openPayoutAccount}
-          style={styles.row}
-          testID="profile-payout-account"
-        />
-      ) : null}
+      <SettingsRow
+        icon="edit-2"
+        label="Edit personal details"
+        onPress={viewModel.openEditProfile}
+        style={styles.row}
+        testID="profile-edit"
+      />
+      <SettingsRow
+        icon="bank"
+        label={viewModel.hasBankDetails ? 'Update bank details' : 'Add bank details'}
+        onPress={viewModel.openBankDetails}
+        style={styles.row}
+        testID="profile-bank-details"
+      />
       <SettingsRow
         icon="lock"
         label="Change password"
@@ -101,9 +112,9 @@ export default function ProfileScreen(): JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingTop: spacing.xxl, paddingBottom: spacing.xl },
-  details: { marginTop: spacing.xl },
-  row: { marginTop: spacing.md + spacing.xxs },
-  signOut: { marginTop: spacing.xxl },
+  content: { paddingTop: spacing.lg, paddingBottom: spacing.xxxl },
+  details: { marginTop: spacing.lg },
+  row: { marginTop: spacing.sm + spacing.xxs },
+  signOut: { marginTop: spacing.xl },
   version: { marginTop: spacing.md },
 });

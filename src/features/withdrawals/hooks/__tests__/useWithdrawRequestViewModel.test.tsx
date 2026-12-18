@@ -4,19 +4,16 @@ import { router } from 'expo-router';
 import type { JSX, ReactNode } from 'react';
 
 import type { Salary } from '@/features/earnings';
+import type { Profile } from '@/features/profile';
+import { makeProfile } from '@/features/profile/__fixtures__/profileFixtures';
 import { ApiError } from '@/shared/api/apiError';
 
-import {
-  ACCOUNT_ID,
-  makePayoutAccount,
-  makeSalary,
-  makeWithdrawal,
-} from '../../__fixtures__/withdrawalFixtures';
+import { makeSalary, makeWithdrawal } from '../../__fixtures__/withdrawalFixtures';
 import { withdrawalsRepository } from '../../data/withdrawalsRepository';
 import { useCreateWithdrawal } from '../useWithdrawalQueries';
 import { useWithdrawRequestViewModel } from '../useWithdrawRequestViewModel';
 
-const mockFeatures = { passwordReset: false, withdrawalRequests: true, payoutAccount: true };
+const mockFeatures = { passwordReset: false, withdrawalRequests: true };
 const mockFetchSalary = jest.fn<Promise<Salary>, []>();
 
 jest.mock('@/shared/config/features', () => ({
@@ -30,6 +27,15 @@ jest.mock('@/features/earnings', () => {
   return {
     useSalaryQuery: () => useQuery({ queryKey: ['earnings', 'salary'], queryFn: mockFetchSalary }),
     invalidateEarnings: () => Promise.resolve(),
+  };
+});
+const mockFetchProfile = jest.fn<Promise<Profile | null>, []>();
+jest.mock('@/features/profile', () => {
+  const { useQuery } =
+    jest.requireActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+  // The payout account is the profile's bank details (backend dev).
+  return {
+    useProfileQuery: () => useQuery({ queryKey: ['profile', 'me'], queryFn: mockFetchProfile }),
   };
 });
 jest.mock('@/features/submission', () => ({
@@ -49,12 +55,10 @@ jest.mock('../../data/withdrawalsRepository', () => ({
   withdrawalsRepository: {
     fetchWithdrawals: jest.fn(),
     createWithdrawal: jest.fn(),
-    fetchPayoutAccount: jest.fn(),
   },
 }));
 
 const fetchWithdrawals = jest.mocked(withdrawalsRepository.fetchWithdrawals);
-const fetchPayoutAccount = jest.mocked(withdrawalsRepository.fetchPayoutAccount);
 const createWithdrawal = jest.mocked(withdrawalsRepository.createWithdrawal);
 
 function useScreen(): {
@@ -89,13 +93,19 @@ async function renderReady(): Promise<{ current: ReturnType<typeof useScreen> }>
 describe('useWithdrawRequestViewModel', () => {
   beforeEach(() => {
     mockFeatures.withdrawalRequests = true;
-    mockFeatures.payoutAccount = true;
     mockFetchSalary.mockResolvedValue(makeSalary());
     fetchWithdrawals.mockResolvedValue([
       makeWithdrawal({ id: 'paid-1', status: 'paid', amount: 6000 }),
       makeWithdrawal({ id: 'paid-2', status: 'paid', amount: 4000 }),
     ]);
-    fetchPayoutAccount.mockResolvedValue(makePayoutAccount());
+    mockFetchProfile.mockResolvedValue(
+      makeProfile({
+        bank: 'Bank of Ceylon',
+        branch: 'Biyagama',
+        accHolder: 'Kasun Fernando',
+        accountNumberLast4: '4421',
+      }),
+    );
   });
 
   afterEach(() => {
@@ -111,7 +121,7 @@ describe('useWithdrawRequestViewModel', () => {
       amountText: '',
       amountError: null,
       canReview: false,
-      account: { title: 'Bank of Ceylon ···· 4421', subtitle: 'Kasun Fernando · verified' },
+      account: { title: 'Bank of Ceylon ···· 4421', subtitle: 'Kasun Fernando' },
     });
     expect(result.current.viewModel.quickAmounts.map((option) => option.label)).toEqual([
       '5,000',
@@ -268,7 +278,7 @@ describe('useWithdrawRequestViewModel', () => {
     });
 
     await act(async () => {
-      await result.current.create.mutateAsync({ amount: 10000, payoutAccountId: ACCOUNT_ID });
+      await result.current.create.mutateAsync({ amount: 10000 });
     });
 
     expect(result.current.viewModel.amountText).toBe('');

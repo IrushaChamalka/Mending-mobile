@@ -23,8 +23,8 @@ const history = [
 
 describe('account labels', () => {
   it('formats the account as designed', () => {
-    const account = { bankName: 'Bank of Ceylon', bankCode: 'BOC', last4: '4421' };
-    expect(formatAccountShort(account)).toBe('BOC ···· 4421');
+    const account = { bankName: 'Bank of Ceylon', last4: '4421' };
+    expect(formatAccountShort('BOC', '4421')).toBe('BOC ···· 4421');
     expect(formatAccountLong(account)).toBe('Bank of Ceylon ···· 4421');
     expect(maskAccountNumber('4421')).toBe('···· 4421');
   });

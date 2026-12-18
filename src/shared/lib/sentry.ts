@@ -17,6 +17,7 @@ export type AppBreadcrumb =
   | 'upload_failure'
   | 'withdrawal_requested'
   | 'password_changed'
+  | 'profile_photo_changed'
   | 'password_reset'
   | 'password_change_required'
   | 'password_initialized';

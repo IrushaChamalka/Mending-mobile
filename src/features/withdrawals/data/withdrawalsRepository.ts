@@ -2,10 +2,10 @@ import { endpoints } from '@/shared/api/endpoints';
 import { parseItems, parseResponse } from '@/shared/api/parseResponse';
 
 import { withdrawalsApi } from '../api';
-import type { PayoutAccount, Withdrawal } from '../types';
+import type { Withdrawal } from '../types';
 
-import { payoutAccountSchema, withdrawalListSchema, withdrawalSchema } from './dto';
-import { toPayoutAccount, toWithdrawal } from './withdrawalMapper';
+import { withdrawalListSchema, withdrawalSchema } from './dto';
+import { toWithdrawal } from './withdrawalMapper';
 
 export const withdrawalsRepository = {
   /** The employee's payout requests (proposed endpoint; mock only today). */
@@ -19,17 +19,10 @@ export const withdrawalsRepository = {
     return parseItems(withdrawalSchema, response.withdrawals, url).map(toWithdrawal);
   },
 
-  /** Requests a payout to the given account. Rejects with ApiError. */
-  async createWithdrawal(amount: number, payoutAccountId: string): Promise<Withdrawal> {
+  /** Requests a payout to the bank account on the profile. Rejects with ApiError. */
+  async createWithdrawal(amount: number): Promise<Withdrawal> {
     const url = endpoints.proposed.withdrawals;
-    const payload = await withdrawalsApi.createWithdrawal({ amount, payoutAccountId });
+    const payload = await withdrawalsApi.createWithdrawal({ amount });
     return toWithdrawal(parseResponse(withdrawalSchema, payload, url));
-  },
-
-  /** The account payouts go to (proposed endpoint; mock only today). */
-  async fetchPayoutAccount(signal?: AbortSignal): Promise<PayoutAccount> {
-    const url = endpoints.proposed.payoutAccount;
-    const payload = await withdrawalsApi.getPayoutAccount({ signal });
-    return toPayoutAccount(parseResponse(payoutAccountSchema, payload, url));
   },
 };

@@ -10,15 +10,16 @@ import { formatMoney, parseAmount } from '@/shared/utils/number';
 
 import {
   balanceAfterWithdrawal,
-  formatAccountShort,
+  formatAccountLong,
   PROCESSING_TIME_LABEL,
   validateWithdrawalAmount,
   WITHDRAWAL_FEE,
 } from '../domain/withdrawalRules';
 
 import { useWithdrawableBalance } from './useWithdrawableBalance';
-import { useCreateWithdrawal, usePayoutAccountQuery } from './useWithdrawalQueries';
+import { useCreateWithdrawal, usePayoutAccount } from './useWithdrawalQueries';
 
+const NO_BANK_DETAILS = 'Add your bank details on your profile before requesting a payout.';
 /**
  * unavailable: requests are off (real backend) · loading and waitingForNetwork: nothing cached yet
  * · error: the balance or the account could not load · invalid: the amount cannot be requested
@@ -63,7 +64,7 @@ export function useWithdrawalReviewViewModel(
   amountParam: string | undefined,
 ): WithdrawalReviewViewModel {
   const balance = useWithdrawableBalance();
-  const accountQuery = usePayoutAccountQuery();
+  const accountQuery = usePayoutAccount();
   const create = useCreateWithdrawal();
   const isOnline = useIsOnline();
   const syncPill = useSyncPill();
@@ -85,17 +86,21 @@ export function useWithdrawalReviewViewModel(
     }, [canLeave]),
   );
 
-  const account = accountQuery.data;
+  const { account } = accountQuery;
   const amount = amountParam === undefined ? null : parseAmount(amountParam);
   const validation =
-    isSubmitting || isSent ? null : validateWithdrawalAmount(amount, balance.available);
+    isSubmitting || isSent
+      ? null
+      : account === null
+        ? NO_BANK_DETAILS
+        : validateWithdrawalAmount(amount, balance.available);
   const hasData = balance.hasData && account !== undefined;
 
   let state: WithdrawalReviewState = 'ready';
-  if (!features.withdrawalRequests || !features.payoutAccount) state = 'unavailable';
+  if (!features.withdrawalRequests) state = 'unavailable';
   else if (!hasData) {
     if (balance.isError || accountQuery.isError) state = 'error';
-    else if (balance.isPaused || accountQuery.fetchStatus === 'paused') {
+    else if (balance.isPaused || accountQuery.isPaused) {
       state = 'waitingForNetwork';
     } else state = 'loading';
   } else if (validation !== null) state = 'invalid';
@@ -108,7 +113,7 @@ export function useWithdrawalReviewViewModel(
     amountLabel: formatMoney(requested),
     rows: account
       ? [
-          { label: 'Payout account', value: formatAccountShort(account) },
+          { label: 'Payout account', value: formatAccountLong(account) },
           { label: 'Fee', value: formatMoney(WITHDRAWAL_FEE) },
           {
             label: 'Balance after',
@@ -127,7 +132,7 @@ export function useWithdrawalReviewViewModel(
     submit: () => {
       if (!canSubmit || !account || amount === null) return;
       create.mutate(
-        { amount, payoutAccountId: account.id },
+        { amount },
         {
           onSuccess: (created) => {
             // Replaced, not pushed: back from "Request sent" must never reopen this screen.

@@ -9,7 +9,7 @@ import { makeSalary, makeWithdrawal } from '../../__fixtures__/withdrawalFixture
 import { withdrawalsRepository } from '../../data/withdrawalsRepository';
 import { useWithdrawalHistoryViewModel } from '../useWithdrawalHistoryViewModel';
 
-const mockFeatures = { passwordReset: false, withdrawalRequests: true, payoutAccount: true };
+const mockFeatures = { passwordReset: false, withdrawalRequests: true };
 const mockFetchSalary = jest.fn<Promise<Salary>, []>();
 
 jest.mock('@/shared/config/features', () => ({
@@ -25,6 +25,8 @@ jest.mock('@/features/earnings', () => {
     invalidateEarnings: () => Promise.resolve(),
   };
 });
+// Reached through the withdrawal queries (the payout account); not used by the history.
+jest.mock('@/features/profile', () => ({ useProfileQuery: jest.fn() }));
 jest.mock('@/features/submission', () => ({
   useSyncPill: () => ({ status: 'synced', pendingCount: 0, failedCount: 0 }),
 }));

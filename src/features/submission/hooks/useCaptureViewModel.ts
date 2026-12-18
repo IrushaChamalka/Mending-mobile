@@ -1,24 +1,14 @@
-import { useCameraPermissions, type CameraView } from 'expo-camera';
-import { router, useIsFocused } from 'expo-router';
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Linking } from 'react-native';
+import type { CameraView } from 'expo-camera';
+import { router } from 'expo-router';
+import type { RefObject } from 'react';
 
 import { canSubmitTask, useTask, type Task } from '@/features/tasks';
-import { useIsAppActive } from '@/shared/hooks/useIsAppActive';
-import { logger } from '@/shared/lib/logger';
 
 import type { SyncPillState } from '../domain/uploadRules';
-import { compressPhoto, type PhotoFile } from '../services/imageCompressor';
-import { deleteFile } from '../services/photoFiles';
+import type { PhotoFile } from '../services/imageCompressor';
 
+import { useCameraCapture, type CameraPermissionState } from './useCameraCapture';
 import { useSyncPill } from './useUploads';
-
-/** Quality of the camera's own JPEG. The compressor resizes it and re-encodes it at 0.7. */
-const CAPTURE_QUALITY = 0.8;
-
-const CAPTURE_FAILED = "Couldn't take the photo. Hold the phone steady and try again.";
-const CAMERA_FAILED =
-  "The camera couldn't start. Close other apps that use it, then go back and open the camera again.";
 
 /**
  * unavailable: the task is gone or cannot take a submission · checkingPermission · askPermission:
@@ -59,129 +49,47 @@ export interface CaptureViewModel {
 function captureState(
   task: Task | null,
   photo: PhotoFile | null,
-  permission: { granted: boolean; canAskAgain: boolean } | null,
+  permission: CameraPermissionState,
 ): CaptureState {
   if (!task || !canSubmitTask(task)) return 'unavailable';
   if (photo) return 'preview';
-  if (permission === null) return 'checkingPermission';
-  if (permission.granted) return 'camera';
-  return permission.canAskAgain ? 'askPermission' : 'permissionBlocked';
+  if (permission === 'checking') return 'checkingPermission';
+  if (permission === 'granted') return 'camera';
+  return permission === 'ask' ? 'askPermission' : 'permissionBlocked';
 }
 
 /**
- * The in-app camera (brief §13): permission states, a viewfinder that only runs while the screen is
- * visible, then compression and a preview to retake or use. Every photo file it creates is deleted
- * on retake and when the screen closes; the queue moves a used photo away before that.
+ * The tally-sheet camera: the shared in-app camera (useCameraCapture) for one task, then a preview
+ * to retake or use. A used photo goes to the submit screen, whose queue moves the file away before
+ * this screen deletes what it still owns.
  */
 export function useCaptureViewModel(taskId: string): CaptureViewModel {
   const task = useTask(taskId);
-  const [permission, askForPermission, readPermission] = useCameraPermissions();
-  const isFocused = useIsFocused();
-  const isAppActive = useIsAppActive();
   const syncPill = useSyncPill();
-  const cameraRef = useRef<CameraView>(null);
-  const isBusy = useRef(false);
-  const isClosed = useRef(false);
-  /** The compressed photo this screen made and still owns. */
-  const ownedPhotoUri = useRef<string | null>(null);
-  const [photo, setPhoto] = useState<PhotoFile | null>(null);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [isCameraReady, setIsCameraReady] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const state = captureState(task, photo, permission);
-  const isGranted = permission?.granted ?? false;
-  const isCameraActive = state === 'camera' && isFocused && isAppActive;
-
-  // A camera that unmounts must report ready again after it remounts.
-  const [wasCameraActive, setWasCameraActive] = useState(isCameraActive);
-  if (wasCameraActive !== isCameraActive) {
-    setWasCameraActive(isCameraActive);
-    if (!isCameraActive) setIsCameraReady(false);
-  }
-
-  // Back from the system settings: read the permission again.
-  useEffect(() => {
-    if (isAppActive && !isGranted) void readPermission();
-  }, [isAppActive, isGranted, readPermission]);
-
-  useEffect(() => {
-    isClosed.current = false;
-    return () => {
-      isClosed.current = true;
-      if (ownedPhotoUri.current) deleteFile(ownedPhotoUri.current);
-      ownedPhotoUri.current = null;
-    };
-  }, []);
-
-  const takePhoto = async (): Promise<void> => {
-    const camera = cameraRef.current;
-    if (!camera || isBusy.current) return;
-    isBusy.current = true;
-    setIsProcessing(true);
-    setErrorMessage(null);
-    let originalUri: string | null = null;
-    try {
-      const picture = await camera.takePictureAsync({ quality: CAPTURE_QUALITY });
-      originalUri = picture.uri;
-      const compressed = await compressPhoto(picture);
-      if (isClosed.current) {
-        deleteFile(compressed.uri);
-        return;
-      }
-      ownedPhotoUri.current = compressed.uri;
-      setPhoto(compressed);
-      logger.breadcrumb('photo_captured', {
-        taskId,
-        width: compressed.width,
-        height: compressed.height,
-      });
-    } catch (error) {
-      logger.warn('Taking a photo failed', { error });
-      setErrorMessage(CAPTURE_FAILED);
-    } finally {
-      if (originalUri) deleteFile(originalUri);
-      isBusy.current = false;
-      setIsProcessing(false);
-    }
-  };
+  const canTakeSubmission = task !== null && canSubmitTask(task);
+  const camera = useCameraCapture({ enabled: canTakeSubmission, breadcrumb: { taskId } });
+  const state = captureState(task, camera.photo, camera.permission);
 
   return {
     state,
     task,
-    cameraRef,
-    isCameraActive,
-    canCapture: isCameraActive && isCameraReady && !isProcessing,
-    isProcessing,
-    photo,
-    errorMessage,
+    cameraRef: camera.cameraRef,
+    isCameraActive: camera.isCameraActive,
+    canCapture: camera.canCapture,
+    isProcessing: camera.isProcessing,
+    photo: camera.photo,
+    errorMessage: camera.errorMessage,
     syncPill,
-    onCameraReady: () => {
-      setIsCameraReady(true);
-    },
-    onCameraMountError: () => {
-      logger.warn('The camera failed to start');
-      setErrorMessage(CAMERA_FAILED);
-    },
-    takePhoto: () => {
-      void takePhoto();
-    },
-    retake: () => {
-      if (ownedPhotoUri.current) deleteFile(ownedPhotoUri.current);
-      ownedPhotoUri.current = null;
-      setPhoto(null);
-      setErrorMessage(null);
-    },
+    onCameraReady: camera.onCameraReady,
+    onCameraMountError: camera.onCameraMountError,
+    takePhoto: camera.takePhoto,
+    retake: camera.retake,
     confirmPhoto: () => {
-      if (!photo) return;
-      router.push({ pathname: '/submit/[id]', params: { id: taskId, photoUri: photo.uri } });
+      if (!camera.photo) return;
+      router.push({ pathname: '/submit/[id]', params: { id: taskId, photoUri: camera.photo.uri } });
     },
-    requestPermission: () => {
-      void askForPermission();
-    },
-    openSettings: () => {
-      void Linking.openSettings();
-    },
+    requestPermission: camera.requestPermission,
+    openSettings: camera.openSettings,
     openSyncCenter: () => {
       router.push('/sync');
     },

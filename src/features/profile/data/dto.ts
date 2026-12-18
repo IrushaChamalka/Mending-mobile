@@ -3,8 +3,7 @@ import { z } from 'zod';
 import type { FieldErrorMap } from '@/shared/api/apiError';
 
 /**
- * `data` of GET /api/v1/employee/profile and /supervisor/profile (API_CONTRACT §4). Only the fields
- * the app shows are validated; the rest of the user record (NIC, createdBy…) is ignored.
+ * `data` of GET /api/v1/employee/profile and /supervisor/profile (API_CONTRACT §4).
  */
 export const profileDtoSchema = z.object({
   id: z.string().min(1),
@@ -15,9 +14,81 @@ export const profileDtoSchema = z.object({
   age: z.number().nullish(),
   gender: z.string().nullish(),
   email: z.string().nullish(),
+  nic: z.string().nullish(),
+  bank: z.string().nullish(),
+  branch: z.string().nullish(),
+  accHolder: z.string().nullish(),
+  accNumber: z.string().nullish(),
 });
 
 export type ProfileDto = z.infer<typeof profileDtoSchema>;
+
+/**
+ * Body of PATCH /api/v1/employee/profile (backend dev UpdateOwnProfileDto). `phone` and `password`
+ * are not accepted (400). Blank strings and a null age clear the stored value.
+ */
+export interface UpdateProfileRequestDto {
+  name?: string;
+  age?: number | null;
+  /** MALE | FEMALE | OTHER, or '' to clear. */
+  gender?: string;
+  email?: string;
+  nic?: string;
+  /** An http(s) URL or /uploads path, at most 500 characters. */
+  imageUrl?: string;
+  bank?: string;
+  branch?: string;
+  accHolder?: string;
+  accNumber?: string;
+}
+
+/** `data` of PATCH /api/v1/employee/profile: the interceptor lifts the message out of `{ message, user }`. */
+export const updateProfileResponseSchema = z.object({
+  user: profileDtoSchema,
+});
+
+/** UpdateOwnProfileDto messages start with the field name ("name must be at most…"). */
+export const updateProfileFieldErrorMap: FieldErrorMap = {
+  'name ': 'name',
+  // EmployeeService: "Name cannot be empty".
+  'Name ': 'name',
+  'age ': 'age',
+  'gender ': 'gender',
+  'email ': 'email',
+  'nic ': 'nic',
+  'bank ': 'bank',
+  'branch ': 'branch',
+  'accHolder ': 'accHolder',
+  'accNumber ': 'accNumber',
+};
+
+/**
+ * One group of GET /api/v1/employee/groups `groups` (backend dev getAssignedGroups): a team the
+ * employee belongs to and its supervisor. The payload also carries the team's group tasks and
+ * reports, which the app does not use.
+ */
+export const employeeGroupSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  isActive: z.boolean().optional(),
+  supervisor: z.object({ id: z.string(), name: z.string().nullish() }).nullish(),
+});
+
+/** `data` of GET /api/v1/employee/groups. Groups are validated one by one with parseItems. */
+export const employeeGroupsResponseSchema = z.object({
+  count: z.number().optional(),
+  groups: z.array(z.unknown()),
+});
+
+export type EmployeeGroupDto = z.infer<typeof employeeGroupSchema>;
+
+/**
+ * `data` of POST /api/v1/storage/profile-picture: the upload result (the interceptor unwraps the
+ * handler's own `data`). The URL is pre-signed on a private bucket; the profile is refetched for it.
+ */
+export const profilePictureResponseSchema = z.object({
+  url: z.string().min(1),
+});
 
 /** Body of POST /api/v1/auth/change-password (backend ChangePasswordDto). */
 export interface ChangePasswordRequestDto {

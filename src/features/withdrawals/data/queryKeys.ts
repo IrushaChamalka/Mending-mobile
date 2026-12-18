@@ -2,7 +2,6 @@
 export const withdrawalKeys = {
   all: ['withdrawals'] as const,
   list: () => [...withdrawalKeys.all, 'list'] as const,
-  payoutAccount: () => [...withdrawalKeys.all, 'payoutAccount'] as const,
 };
 
 export const withdrawalMutationKeys = {

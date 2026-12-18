@@ -14,6 +14,10 @@ export interface CameraViewfinderProps {
   isProcessing: boolean;
   errorMessage: string | null;
   title: string;
+  /** The line under the title. Defaults to the tally-sheet guidance. */
+  instructions?: string;
+  /** Which camera; the tally sheet uses the back one, a profile photo the front one. */
+  facing?: 'back' | 'front';
   onCameraReady: () => void;
   onMountError: () => void;
   onCapture: () => void;
@@ -28,6 +32,8 @@ export function CameraViewfinder({
   isProcessing,
   errorMessage,
   title,
+  instructions = 'Fit the whole sheet in the frame. Every count must be readable.',
+  facing = 'back',
   onCameraReady,
   onMountError,
   onCapture,
@@ -43,7 +49,7 @@ export function CameraViewfinder({
         <CameraView
           ref={cameraRef}
           style={StyleSheet.absoluteFill}
-          facing="back"
+          facing={facing}
           responsiveOrientationWhenOrientationLocked
           onCameraReady={onCameraReady}
           onMountError={onMountError}
@@ -61,7 +67,7 @@ export function CameraViewfinder({
             {title}
           </AppText>
           <AppText variant="caption" color="onPrimaryMuted" numberOfLines={2}>
-            Fit the whole sheet in the frame. Every count must be readable.
+            {instructions}
           </AppText>
         </View>
       </View>

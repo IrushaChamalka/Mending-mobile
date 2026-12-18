@@ -10,12 +10,19 @@ import {
 } from '@/features/submission';
 import { usePendingAcceptCount } from '@/features/tasks';
 import { appInfo } from '@/shared/config/appInfo';
-import { features } from '@/shared/config/features';
 import { formatPhoneNumber } from '@/shared/utils/phone';
 
-import { roleLabel, signOutWarning } from '../domain/profileRules';
+import {
+  bankSummary,
+  genderLabel,
+  hasCompleteBankDetails,
+  roleLabel,
+  signOutWarning,
+  teamSummary,
+} from '../domain/profileRules';
 
 import { useProfileQuery } from './useProfileQuery';
+import { useTeamsQuery } from './useTeamsQuery';
 
 const NOT_AVAILABLE = 'Not available';
 const NOT_SET = 'Not set';
@@ -29,17 +36,27 @@ export interface ProfileViewModel {
   phone: string;
   age: string;
   gender: string;
+  email: string;
+  nic: string;
+  /** The employee's teams (E 6.1 Team), or null to leave the row out. */
+  team: string | null;
+  /** Their teams' supervisors (E 6.1 Supervisor), or null to leave the row out. */
+  supervisor: string | null;
+  /** "Commercial Bank •••• 4567", or "Not added" when incomplete. */
+  bankSummary: string;
+  hasBankDetails: boolean;
   /** "StitchFlow 1.0.0", under the sign-out button. */
   appVersion: string;
-  /** The payout account row (no backend endpoint yet: mock only). */
-  showPayoutAccount: boolean;
   syncPill: SyncPillState;
   /** The confirmation is open: unsent work would be deleted by signing out. */
   isConfirmingSignOut: boolean;
   signOutMessage: string;
   isSigningOut: boolean;
   openSyncCenter: () => void;
-  openPayoutAccount: () => void;
+  openEditProfile: () => void;
+  openBankDetails: () => void;
+  /** Opens the camera for a new profile photo. */
+  openPhotoCapture: () => void;
   openChangePassword: () => void;
   /** Signs out at once, or first asks when unsent work would be lost (brief §13). */
   signOut: () => void;
@@ -48,13 +65,14 @@ export interface ProfileViewModel {
 }
 
 /**
- * Profile (E 6.1): who is signed in, payout account, change password and sign-out. Signing out
- * discards the user's own queued submissions, then ends the session, which deletes the token and
- * clears the query cache in memory and on disk.
+ * Profile (E 6.1): who is signed in, personal details, bank details, change password and sign-out.
+ * Signing out discards the user's own queued submissions, then ends the session, which deletes
+ * the token and clears the query cache in memory and on disk.
  */
 export function useProfileViewModel(): ProfileViewModel {
   const user = useSessionUser();
   const profile = useProfileQuery().data ?? null;
+  const teams = useTeamsQuery().data ?? [];
   const summary = useUploadSummary();
   const syncPill = useSyncPill();
   const pendingAccepts = usePendingAcceptCount();
@@ -75,6 +93,7 @@ export function useProfileViewModel(): ProfileViewModel {
 
   const phone = profile?.phone ?? user?.phone ?? null;
   const employeeId = profile?.employeeId ?? user?.employeeId ?? null;
+  const membership = teamSummary(teams);
 
   return {
     name: profile?.name ?? employeeId ?? 'Your profile',
@@ -83,9 +102,14 @@ export function useProfileViewModel(): ProfileViewModel {
     employeeId: employeeId ?? NOT_AVAILABLE,
     phone: phone ? formatPhoneNumber(phone) : NOT_AVAILABLE,
     age: profile?.age ? String(profile.age) : NOT_SET,
-    gender: profile?.gender ?? NOT_SET,
+    gender: genderLabel(profile?.gender ?? null) ?? NOT_SET,
+    email: profile?.email ?? NOT_SET,
+    nic: profile?.nic ?? NOT_SET,
+    team: membership.team,
+    supervisor: membership.supervisor,
+    bankSummary: bankSummary(profile) ?? 'Not added',
+    hasBankDetails: hasCompleteBankDetails(profile),
     appVersion: `${appInfo.name} ${appInfo.version}`,
-    showPayoutAccount: features.payoutAccount,
     syncPill,
     isConfirmingSignOut,
     signOutMessage: warning ?? SIGN_OUT_NOW_SAFE,
@@ -93,8 +117,14 @@ export function useProfileViewModel(): ProfileViewModel {
     openSyncCenter: () => {
       router.push('/sync');
     },
-    openPayoutAccount: () => {
-      router.push('/profile/payout-account');
+    openEditProfile: () => {
+      router.push('/profile/edit');
+    },
+    openBankDetails: () => {
+      router.push('/profile/bank-details');
+    },
+    openPhotoCapture: () => {
+      router.push('/profile-photo');
     },
     openChangePassword: () => {
       router.push('/profile/change-password');

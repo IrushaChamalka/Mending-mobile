@@ -1,15 +1,12 @@
 import type { CalendarDate } from '@/shared/utils/date';
 
-/** The bank account payouts go to. */
+/** The bank account payouts go to: the bank details on the employee's profile (backend dev). */
 export interface PayoutAccount {
-  id: string;
   bankName: string;
-  /** e.g. "BOC". */
-  bankCode: string;
   branchName: string | null;
   accountHolderName: string;
+  /** The app never holds the full account number. */
   last4: string;
-  verified: boolean;
 }
 
 export type WithdrawalStatus = 'pending' | 'paid' | 'rejected';

@@ -1,12 +1,20 @@
 import type { SessionTokens, UserRole } from '@/features/auth';
 import { endpoints } from '@/shared/api/endpoints';
-import { parseResponse } from '@/shared/api/parseResponse';
+import { parseItems, parseResponse } from '@/shared/api/parseResponse';
 
 import { profileApi } from '../api';
-import type { Profile } from '../types';
+import type { ProfilePhotoFile } from '../api/profileApi';
+import type { Profile, Team, UpdateProfileInput } from '../types';
 
-import { changePasswordResponseSchema, profileDtoSchema } from './dto';
-import { toProfile } from './profileMapper';
+import {
+  changePasswordResponseSchema,
+  employeeGroupSchema,
+  employeeGroupsResponseSchema,
+  profileDtoSchema,
+  profilePictureResponseSchema,
+  updateProfileResponseSchema,
+} from './dto';
+import { toProfile, toTeam } from './profileMapper';
 
 export const profileRepository = {
   /**
@@ -24,6 +32,51 @@ export const profileRepository = {
       return toProfile(parseResponse(profileDtoSchema, payload, endpoints.profile.supervisor));
     }
     return null;
+  },
+
+  /**
+   * Saves the employee's own details (PATCH /employee/profile, backend dev UpdateOwnProfileDto):
+   * personal and bank details. The mobile number is never sent: the backend refuses it.
+   * Resolves to the updated profile. Rejects with ApiError, field errors mapped to the form.
+   */
+  async updateProfile(input: UpdateProfileInput): Promise<Profile> {
+    const url = endpoints.profile.employee;
+    const parsed = parseResponse(
+      updateProfileResponseSchema,
+      await profileApi.updateEmployeeProfile(input),
+      url,
+    );
+    return toProfile(parsed.user);
+  },
+
+  /** The employee's active teams and their supervisors (GET /employee/groups). */
+  async fetchTeams(): Promise<Team[]> {
+    const url = endpoints.profile.groups;
+    const response = parseResponse(
+      employeeGroupsResponseSchema,
+      await profileApi.getEmployeeGroups(),
+      url,
+    );
+    return parseItems(employeeGroupSchema, response.groups, url)
+      .filter((group) => group.isActive !== false)
+      .map(toTeam);
+  },
+
+  /**
+   * Replaces the user's profile picture (POST /storage/profile-picture). The backend saves it on
+   * the profile; the caller refetches the profile for its (signed) URL.
+   */
+  async uploadProfilePicture(photoUri: string): Promise<void> {
+    const photo: ProfilePhotoFile = {
+      uri: photoUri,
+      name: 'profile-photo.jpg',
+      type: 'image/jpeg',
+    };
+    parseResponse(
+      profilePictureResponseSchema,
+      await profileApi.uploadProfilePicture(photo),
+      endpoints.profile.picture,
+    );
   },
 
   /**

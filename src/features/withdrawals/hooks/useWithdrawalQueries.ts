@@ -7,15 +7,16 @@ import {
 } from '@tanstack/react-query';
 
 import { invalidateEarnings } from '@/features/earnings';
+import { useProfileQuery } from '@/features/profile';
 import { features } from '@/shared/config/features';
 import { logger } from '@/shared/lib/logger';
 
 import { withdrawalKeys, withdrawalMutationKeys } from '../data/queryKeys';
 import { withdrawalsRepository } from '../data/withdrawalsRepository';
+import { payoutAccountOf } from '../domain/withdrawalRules';
 import type { PayoutAccount, Withdrawal } from '../types';
 
 const WITHDRAWALS_STALE_TIME_MS = 60 * 1000;
-const ACCOUNT_STALE_TIME_MS = 10 * 60 * 1000;
 
 /** Payout requests. Disabled (never fetched) while the backend has no endpoint. */
 export function useWithdrawalsQuery(): UseQueryResult<Withdrawal[], Error> {
@@ -27,19 +28,29 @@ export function useWithdrawalsQuery(): UseQueryResult<Withdrawal[], Error> {
   });
 }
 
-/** The payout account. Disabled (never fetched) while the backend has no endpoint. */
-export function usePayoutAccountQuery(): UseQueryResult<PayoutAccount, Error> {
-  return useQuery({
-    queryKey: withdrawalKeys.payoutAccount(),
-    queryFn: ({ signal }) => withdrawalsRepository.fetchPayoutAccount(signal),
-    staleTime: ACCOUNT_STALE_TIME_MS,
-    enabled: features.payoutAccount,
-  });
+export interface PayoutAccountResult {
+  /** Undefined while the profile loads; null when no bank details are on file. */
+  account: PayoutAccount | null | undefined;
+  isError: boolean;
+  error: Error | null;
+  isPaused: boolean;
+  refetch: () => Promise<unknown>;
+}
+
+/** The payout account, read from the profile's bank details (backend dev has no separate endpoint). */
+export function usePayoutAccount(): PayoutAccountResult {
+  const profile = useProfileQuery();
+  return {
+    account: profile.data === undefined ? undefined : payoutAccountOf(profile.data),
+    isError: profile.isError,
+    error: profile.error,
+    isPaused: profile.fetchStatus === 'paused',
+    refetch: profile.refetch,
+  };
 }
 
 export interface CreateWithdrawalVariables {
   amount: number;
-  payoutAccountId: string;
 }
 
 /**
@@ -54,8 +65,7 @@ export function useCreateWithdrawal(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: withdrawalMutationKeys.create,
-    mutationFn: ({ amount, payoutAccountId }) =>
-      withdrawalsRepository.createWithdrawal(amount, payoutAccountId),
+    mutationFn: ({ amount }) => withdrawalsRepository.createWithdrawal(amount),
     // The default ('online') pauses an offline mutation and sends it when the network returns,
     // which would queue a money request. Fail at once with the offline message instead.
     networkMode: 'always',

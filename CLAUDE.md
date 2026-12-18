@@ -8,7 +8,7 @@ Read `AGENTS.md` first (Expo-specific guidance: fetch the versioned docs, never 
 - `../UI/employee-figma-ui/` (read-only): the 17 employee screens (E 1.1–E 6.1) for layout, wording, colors, typography, spacing, component styles. Measured values live in `docs/DESIGN_INVENTORY.md`. PNG pixels are not design units: frames are 390 × 844 at @1x. Colors read from PNGs are estimates and carry `// TODO: verify from Figma` in `colors.ts`. (`../UI/supervisor-figma-ui.zip` is the supervisor app's design and is out of scope.)
 - Sample web (`../backend/frontend`, the admin dashboard) and test mobile (`../backend/mobile`, the backend team's JS prototype) show how the backend team calls the API; neither is a design source.
 - The brief: architecture, folder structure, state management, behaviour, performance. If two sources conflict, list the conflict and ask; never pick one silently.
-- Designed features the backend does not support yet (forgot password / OTP, withdrawal requests, payout account) are built against their mock api and gated by `shared/config/features.ts`, which turns them on only in mock mode. Their proposed endpoints are in `endpoints.proposed`, and API_CONTRACT §9 lists the gaps.
+- Designed features the backend does not support yet (forgot password / OTP, withdrawal requests) are built against their mock api and gated by `shared/config/features.ts`, which turns them on only in mock mode. Their proposed endpoints are in `endpoints.proposed`, and API_CONTRACT §9 lists the gaps.
 - App code never imports from `backend/`, `UI/` or `figma-ui/` (lint-enforced). Never copy secrets, keys, passwords, or connection strings from backend config into this app or its docs.
 
 ## Working agreement

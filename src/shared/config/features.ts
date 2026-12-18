@@ -10,12 +10,9 @@ export interface FeatureFlags {
   passwordReset: boolean;
   /** Request a payout, review it, and see it pending (E 5.1–5.4). */
   withdrawalRequests: boolean;
-  /** The bank account payouts go to (E 5.1 "Payout to", E 6.1 "Payout account"). */
-  payoutAccount: boolean;
 }
 
 export const features: FeatureFlags = {
   passwordReset: env.useMockApi,
   withdrawalRequests: env.useMockApi,
-  payoutAccount: env.useMockApi,
 };

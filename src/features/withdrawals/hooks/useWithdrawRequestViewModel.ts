@@ -15,7 +15,7 @@ import {
 } from '../domain/withdrawalRules';
 
 import { useWithdrawableBalance } from './useWithdrawableBalance';
-import { usePayoutAccountQuery } from './useWithdrawalQueries';
+import { usePayoutAccount } from './useWithdrawalQueries';
 
 /**
  * unavailable: requests are off (real backend) · loading and waitingForNetwork: nothing cached yet
@@ -74,7 +74,7 @@ function useLastRequestSentAt(): number {
 /** Request a payout (E 5.1, E 5.2): amount, quick amounts, the payout account, then review. */
 export function useWithdrawRequestViewModel(): WithdrawRequestViewModel {
   const balance = useWithdrawableBalance();
-  const accountQuery = usePayoutAccountQuery();
+  const accountQuery = usePayoutAccount();
   const syncPill = useSyncPill();
   const lastSentAt = useLastRequestSentAt();
   const [form, setForm] = useState<AmountForm>({
@@ -90,13 +90,13 @@ export function useWithdrawRequestViewModel(): WithdrawRequestViewModel {
     setForm({ text: '', hasTyped: false, seenRequestAt: lastSentAt });
   }
 
-  const account = accountQuery.data;
+  const { account } = accountQuery;
   const hasData = balance.hasData && account !== undefined;
   let state: WithdrawRequestState = 'ready';
-  if (!features.withdrawalRequests || !features.payoutAccount) state = 'unavailable';
+  if (!features.withdrawalRequests) state = 'unavailable';
   else if (!hasData) {
     if (balance.isError || accountQuery.isError) state = 'error';
-    else if (balance.isPaused || accountQuery.fetchStatus === 'paused') {
+    else if (balance.isPaused || accountQuery.isPaused) {
       state = 'waitingForNetwork';
     } else state = 'loading';
   }
@@ -104,7 +104,13 @@ export function useWithdrawRequestViewModel(): WithdrawRequestViewModel {
   const { available, pending } = balance;
   const amount = parseAmount(form.text);
   const validation = validateWithdrawalAmount(amount, available);
-  const canReview = state === 'ready' && available > 0 && amount !== null && validation === null;
+  const canReview =
+    state === 'ready' &&
+    available > 0 &&
+    amount !== null &&
+    validation === null &&
+    account !== null &&
+    account !== undefined;
 
   const refetchAll = (): Promise<unknown> =>
     Promise.all([balance.refetch(), accountQuery.refetch()]);
@@ -135,20 +141,16 @@ export function useWithdrawRequestViewModel(): WithdrawRequestViewModel {
       setForm((current) => ({ ...current, text: formatAmount(value), hasTyped: true }));
     },
     account: account
-      ? {
-          title: formatAccountLong(account),
-          subtitle: account.verified
-            ? `${account.accountHolderName} · verified`
-            : account.accountHolderName,
-        }
-      : null,
+      ? { title: formatAccountLong(account), subtitle: account.accountHolderName }
+      : { title: 'Add your bank details', subtitle: 'Payouts are paid to this account' },
     canReview,
     review: () => {
       if (!canReview || amount === null) return;
       router.push({ pathname: '/withdraw/review', params: { amount: String(amount) } });
     },
+    // The bank details live on the profile (backend dev); the form there edits them.
     openPayoutAccount: () => {
-      router.push('/withdraw/payout-account');
+      router.push('/profile/bank-details');
     },
     openHistory: () => {
       router.push('/withdraw/history');

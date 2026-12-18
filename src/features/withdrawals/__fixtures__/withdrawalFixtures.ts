@@ -1,9 +1,7 @@
 import type { Salary, SalaryPayment } from '@/features/earnings';
 
-import type { PayoutAccountDto, WithdrawalDto } from '../data/dto';
+import type { WithdrawalDto } from '../data/dto';
 import type { PayoutAccount, Withdrawal } from '../types';
-
-export const ACCOUNT_ID = 'acc0b0c0-4421-4000-8000-000000004421';
 
 /** A payout request with sensible defaults for tests; override what the test is about. */
 export function makeWithdrawal(overrides: Partial<Withdrawal> = {}): Withdrawal {
@@ -36,26 +34,10 @@ export function makeWithdrawalDto(overrides: Partial<WithdrawalDto> = {}): Withd
 
 export function makePayoutAccount(overrides: Partial<PayoutAccount> = {}): PayoutAccount {
   return {
-    id: ACCOUNT_ID,
     bankName: 'Bank of Ceylon',
-    bankCode: 'BOC',
     branchName: 'Biyagama',
     accountHolderName: 'Kasun Fernando',
     last4: '4421',
-    verified: true,
-    ...overrides,
-  };
-}
-
-export function makePayoutAccountDto(overrides: Partial<PayoutAccountDto> = {}): PayoutAccountDto {
-  return {
-    id: ACCOUNT_ID,
-    bankName: 'Bank of Ceylon',
-    bankCode: 'BOC',
-    branchName: 'Biyagama',
-    accountHolderName: 'Kasun Fernando',
-    accountNumberLast4: '4421',
-    verified: true,
     ...overrides,
   };
 }

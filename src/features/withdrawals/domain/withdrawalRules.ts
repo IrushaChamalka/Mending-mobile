@@ -1,5 +1,7 @@
 import { formatMoney, roundToCents } from '@/shared/utils/number';
 
+import type { Profile } from '@/features/profile';
+
 import type { PayoutAccount, Withdrawal, WithdrawalStatus } from '../types';
 
 /** "···· 4421": the account number as the app may show it. */
@@ -7,9 +9,23 @@ export function maskAccountNumber(last4: string): string {
   return `···· ${last4}`;
 }
 
-/** "BOC ···· 4421" (E 5.3 Payout account, E 5.4). */
-export function formatAccountShort(account: Pick<PayoutAccount, 'bankCode' | 'last4'>): string {
-  return `${account.bankCode} ···· ${account.last4}`;
+/** "BOC ···· 4421" (E 5.4 history rows). */
+export function formatAccountShort(bankCode: string, last4: string): string {
+  return `${bankCode} ···· ${last4}`;
+}
+
+/**
+ * The payout account: since backend dev, the bank details on the employee's profile. Null until
+ * the bank, holder and account number are all on file.
+ */
+export function payoutAccountOf(profile: Profile | null): PayoutAccount | null {
+  if (!profile?.bank || !profile.accHolder || !profile.accountNumberLast4) return null;
+  return {
+    bankName: profile.bank,
+    branchName: profile.branch,
+    accountHolderName: profile.accHolder,
+    last4: profile.accountNumberLast4,
+  };
 }
 
 /** "Bank of Ceylon ···· 4421" (E 5.1 Payout to). */
