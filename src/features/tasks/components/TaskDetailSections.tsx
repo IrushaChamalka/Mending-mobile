@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { colors, radius, sizes, spacing } from '@/shared/theme';
 import { AppText, Banner, Card, Icon, SectionHeader, StatTile } from '@/shared/ui';
+import { mediaCacheKey } from '@/shared/utils/mediaCacheKey';
 import { formatCount } from '@/shared/utils/number';
 
 import type { ProgressCounts } from '../domain/taskRules';
@@ -71,10 +72,11 @@ export function TaskPhotos({ photos }: TaskPhotosProps): JSX.Element {
   return (
     <View style={styles.photoRow}>
       {photos.map((uri) => (
-        <View key={uri} style={styles.photoTile}>
+        <View key={mediaCacheKey(uri)} style={styles.photoTile}>
           <Icon name="image" size="lg" color="textPlaceholder" />
           <Image
-            source={{ uri }}
+            // Signed links change on every response; the cache key stays the same (mediaCacheKey).
+            source={{ uri, cacheKey: mediaCacheKey(uri) }}
             style={styles.photoImage}
             contentFit="cover"
             accessibilityLabel="Submitted tally sheet photo"

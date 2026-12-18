@@ -18,7 +18,7 @@ export interface SubmitFormQuantityField {
 
 export interface SubmitFormProps {
   control: Control<SubmitFormInput, unknown, SubmitFormValues>;
-  photoUri: string;
+  photoUri: string | null;
   photoSubtitle: string;
   orderLabel: string;
   dueLabel: string;
@@ -94,13 +94,15 @@ export function SubmitForm({
           testID="submit-note"
         />
       </Card>
-      <PhotoThumbnailRow
-        source={photoUri}
-        title="Tally sheet photo"
-        subtitle={photoSubtitle}
-        actionLabel="Change"
-        onAction={onChangePhoto}
-      />
+      {photoUri !== null ? (
+        <PhotoThumbnailRow
+          source={photoUri}
+          title="Tally sheet photo"
+          subtitle={photoSubtitle}
+          actionLabel="Change"
+          onAction={onChangePhoto}
+        />
+      ) : null}
       <Banner
         tone={isOnline ? 'info' : 'warning'}
         icon={isOnline ? 'info' : 'cloud-off'}

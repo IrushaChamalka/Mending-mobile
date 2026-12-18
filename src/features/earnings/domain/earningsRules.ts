@@ -52,11 +52,12 @@ export function isInPeriod(date: CalendarDate, period: EarningsPeriod): boolean 
 /**
  * Submitted work waiting for review, valued as the backend values it (submitted pieces × rate, or
  * null when the admin hides prices). The salary endpoint lists reviewed work only, so pending
- * earnings come from the task list (API_CONTRACT §11.2).
+ * earnings come from the task list (API_CONTRACT §11.2). Sample jobs are left out: since backend
+ * dev their pay is a daily allowance, not salary.
  */
 export function toPendingRows(tasks: readonly Task[]): EarningsHistoryRow[] {
   return tasks
-    .filter((task) => task.status === 'SUBMITTED')
+    .filter((task) => task.type === 'ORDER' && task.status === 'SUBMITTED')
     .map((task) => ({
       id: task.id,
       date: task.dueDate,

@@ -86,16 +86,28 @@ interface SubmittedWork {
 }
 
 const SINGLE_COUNT_HELPER = 'Pieces finished and signed off on the tally sheet.';
+const SAMPLE_COUNT_HELPER = 'Pieces finished for this sample.';
 
-/** A field per service line of the order, or one field for a sample job or a single-line task. */
+/** A field per assigned service line of the order, or one field for a sample job or a single-line task. */
 function quantityFieldsFor(task: Task | null): QuantityField[] {
   const lines = task?.workLines ?? [];
-  if (lines.length <= 1) return [{ label: 'Pieces done', helper: SINGLE_COUNT_HELPER }];
+  if (lines.length === 0) {
+    return [
+      {
+        label: 'Pieces done',
+        helper: task?.type === 'SAMPLE' ? SAMPLE_COUNT_HELPER : SINGLE_COUNT_HELPER,
+      },
+    ];
+  }
+  const formatLabel = (line: (typeof lines)[number]) => {
+    const parts = [line.serviceName, line.garmentDescription].filter(
+      (part, index, all): part is string => part !== null && all.indexOf(part) === index,
+    );
+    return parts.length > 0 ? `${parts.join(' · ')} (Pieces accepted)` : 'Pieces done';
+  };
   return lines.map((line) => ({
-    label:
-      [line.serviceName, line.garmentDescription].filter((part) => part !== null).join(' · ') ||
-      'Pieces done',
-    helper: null,
+    label: formatLabel(line),
+    helper: lines.length === 1 ? SINGLE_COUNT_HELPER : null,
   }));
 }
 
@@ -161,7 +173,9 @@ export function useSubmitViewModel(
     }
   }, [getValues, lineCount, reset]);
 
-  const photoUri = photoParam && isCapturedPhotoUri(photoParam) ? photoParam : null;
+  const isSample = task?.type === 'SAMPLE';
+  const requiresPhoto = !isSample;
+  const photoUri = !isSample && photoParam && isCapturedPhotoUri(photoParam) ? photoParam : null;
   const isDone = submitted !== null;
   const canLeave = !isDone && !isSubmitting;
 
@@ -182,11 +196,11 @@ export function useSubmitViewModel(
   let state: SubmitState;
   if (isDone) state = 'submitted';
   else if (!task || !canSubmitTaskOn(task, today)) state = 'unavailable';
-  else if (!photoUri) state = 'missingPhoto';
+  else if (requiresPhoto && !photoUri) state = 'missingPhoto';
   else state = 'form';
 
   const save = async (values: SubmitFormValues): Promise<void> => {
-    if (!task || !photoUri || isSaving.current) return;
+    if (!task || (requiresPhoto && !photoUri) || isSaving.current) return;
     isSaving.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
@@ -196,7 +210,7 @@ export function useSubmitViewModel(
         taskId,
         taskTitle: task.title,
         taskDueDate: task.dueDate,
-        photoUri,
+        photoUri: isSample ? null : photoUri,
         items: toSubmissionItems(task, values),
         quantity,
         note: values.note,
@@ -215,10 +229,12 @@ export function useSubmitViewModel(
   const result: SubmissionResult | null = submitted
     ? {
         title: 'Work submitted',
-        lines: [
-          `${submitted.taskTitle} · ${formatCount(submitted.quantity)} ${WORK_UNIT}`,
-          'The tally sheet photo is attached.',
-        ],
+        lines: isSample
+          ? [`${submitted.taskTitle} · ${formatCount(submitted.quantity)} ${WORK_UNIT}`]
+          : [
+              `${submitted.taskTitle} · ${formatCount(submitted.quantity)} ${WORK_UNIT}`,
+              'The tally sheet photo is attached.',
+            ],
         badge: resultBadge(upload, isOnline),
       }
     : null;

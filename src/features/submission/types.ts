@@ -37,10 +37,11 @@ export interface UploadQueueItem {
   taskTitle: string;
   taskDueDate: CalendarDate;
   /**
-   * The photo's file name in the app's submissions folder. A name, not a URI: iOS moves the app's
-   * data folder when the app updates, so a saved absolute path would go stale.
+   * The photo's file name in the app's submissions folder, or null for photo-free submissions
+   * (SAMPLE tasks). A name, not a URI: iOS moves the app's data folder when the app updates, so a
+   * saved absolute path would go stale.
    */
-  photoName: string;
+  photoName: string | null;
   /** Set once the photo upload succeeds, so a retry goes straight to submit-work (API_CONTRACT Gap 7). */
   photoUrl: string | null;
   /**
@@ -65,8 +66,8 @@ export interface SubmissionInput {
   taskId: string;
   taskTitle: string;
   taskDueDate: CalendarDate;
-  /** The compressed photo, still in the cache directory. */
-  photoUri: string;
+  /** The compressed photo, still in the cache directory, or null for SAMPLE tasks. */
+  photoUri: string | null;
   /** Pieces per service; empty when one count is sent. */
   items: SubmissionItem[];
   /** Pieces in total. */

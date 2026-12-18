@@ -7,9 +7,9 @@ import { useWithdrawableBalance } from '@/features/withdrawals';
 import { toApiError, type ApiError } from '@/shared/api/apiError';
 import { useToday } from '@/shared/hooks/useToday';
 import type { SheetOption } from '@/shared/ui';
-import { formatCount, formatMoney } from '@/shared/utils/number';
+import { formatMoney } from '@/shared/utils/number';
 
-import { hasAllowances } from '../domain/allowanceRules';
+import { hasAllowances, pendingAllowancesLabel } from '../domain/allowanceRules';
 import { toChartBars } from '../domain/chartBars';
 import {
   approvedByDay,
@@ -100,10 +100,7 @@ export function useEarningsViewModel(): EarningsViewModel {
       data && hasAllowances(data.allowances)
         ? {
             received: formatMoney(data.allowances.totalGiven),
-            pending:
-              data.allowances.pendingCount > 0
-                ? `${formatCount(data.allowances.pendingCount)} pending`
-                : 'None pending',
+            pending: pendingAllowancesLabel(data.allowances),
           }
         : null,
     bars: data ? toChartBars(approvedByDay(data.approved, period)) : [],

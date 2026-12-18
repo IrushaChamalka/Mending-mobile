@@ -73,6 +73,7 @@ export function toAllowance(dto: ExpenseDto): Allowance {
     amount: dto.amount,
     currency: textOrNull(dto.currency) ?? 'LKR',
     status: dto.status,
+    source: dto.sourceType ?? null,
     method: dto.paymentMethod ? toPaymentMethod(dto.paymentMethod) : null,
     givenAt: dto.givenAt ?? null,
     referenceNumber: textOrNull(dto.referenceNumber),

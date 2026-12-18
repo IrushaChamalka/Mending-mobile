@@ -8,6 +8,8 @@ export interface SalarySummary {
   totalPaid: number;
   /** Earned and not yet paid. */
   remainingBalance: number;
+  /** Paid ahead of approved work; 0 otherwise (and on a backend before dev). */
+  overpaid: number;
   totalAcceptedGarments: number;
   currency: string;
 }
@@ -50,6 +52,8 @@ export interface AllowanceSummary {
   totalGiven: number;
   /** Allowances not handed over yet. */
   pendingCount: number;
+  /** What they add up to; null on a backend before dev. */
+  totalPending: number | null;
 }
 
 export interface Salary {
@@ -62,6 +66,9 @@ export interface Salary {
 
 export type AllowanceStatus = 'PENDING' | 'GIVEN' | 'CANCELLED';
 
+/** What an allowance is for: a task's day, a sample job's pay, or neither (null before dev). */
+export type AllowanceSource = 'ORDER' | 'SAMPLE' | 'GENERAL';
+
 /** A day's allowance (GET /employee/expenses). */
 export interface Allowance {
   id: string;
@@ -71,6 +78,7 @@ export interface Allowance {
   amount: number;
   currency: string;
   status: AllowanceStatus;
+  source: AllowanceSource | null;
   method: PaymentMethod | null;
   /** Backend timestamp. */
   givenAt: string | null;

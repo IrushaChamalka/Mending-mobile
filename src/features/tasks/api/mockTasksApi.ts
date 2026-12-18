@@ -21,8 +21,6 @@ import type {
 import type { TasksApi } from './tasksApi';
 
 const HOUR_MS = 60 * 60 * 1000;
-const MOCK_EMPLOYEE_ID = 'e0f76534-2109-4d45-a4aa-3456789012de';
-const MOCK_SUPERVISOR_ID = 'd9e65423-1098-4c34-b3ff-2345678901cd';
 
 /** A signed tally sheet, like the data: URIs the backend seed stores as submitted photos. */
 const MOCK_SHEET_PHOTO =
@@ -268,44 +266,36 @@ function orderLineId(orderNumber: string, service: ServiceKey): string {
   return mockUuid('22222222-2222-4222-8222-', `${orderNumber.slice(-4)}${service}`);
 }
 
-/** Every service an order's tasks use is one line of that order, as the backend's catalog options. */
-function catalogOptionsFor(orderNumber: string, hidePrice: boolean): CatalogOptionDto[] {
-  const seen = new Set<ServiceKey>();
-  const options: CatalogOptionDto[] = [];
-  for (const spec of MOCK_TASK_SPECS) {
-    if (spec.orderNumber !== orderNumber || seen.has(spec.service)) continue;
-    seen.add(spec.service);
-    const service = SERVICES[spec.service];
-    options.push({
-      orderLineId: orderLineId(orderNumber, spec.service),
-      serviceId: service.id,
-      serviceName: service.serviceName,
-      serviceCode: service.serviceCode,
-      garmentDescription: spec.garment.description,
-      unitRate: hidePrice ? null : service.unitRate,
-    });
-  }
-  return options;
+/** The service assigned on this task, as backend dev lists it (assigned services only). */
+function assignedOptionFor(spec: MockTaskSpec, hidePrice: boolean): CatalogOptionDto {
+  const service = SERVICES[spec.service];
+  return {
+    orderLineId: orderLineId(spec.orderNumber, spec.service),
+    serviceId: service.id,
+    serviceName: service.serviceName,
+    garmentDescription: spec.garment.description,
+    unitRate: hidePrice ? null : service.unitRate,
+  };
 }
 
+function rateOf(option: CatalogOptionDto): number {
+  return Object.values(SERVICES).find((service) => service.id === option.serviceId)?.unitRate ?? 0;
+}
+
+/** An assignment item in my-tasks' public shape (backend dev drops its line id and rate). */
 function toItem(
   taskKey: string,
   option: CatalogOptionDto,
   quantity: number,
-  rate: number,
   hidePrice: boolean,
 ): AssignmentItemDto {
   return {
     id: mockUuid('7a7a7a7a-0000-4000-8000-', `${taskKey}${option.orderLineId.slice(-4)}`),
-    orderLineId: option.orderLineId,
     serviceId: option.serviceId,
     serviceName: option.serviceName,
-    serviceCode: option.serviceCode,
     garmentDescription: option.garmentDescription,
     acceptedQuantity: quantity,
-    unitEmployeeRate: hidePrice ? null : rate,
-    earnedAmount: hidePrice ? null : roundToCents(quantity * rate),
-    notes: null,
+    earnedAmount: hidePrice ? null : roundToCents(quantity * rateOf(option)),
   };
 }
 
@@ -332,14 +322,9 @@ function buildTask(spec: MockTaskSpec, index: number): MyTaskDto {
   const isAccepted = spec.status !== 'ASSIGNED' && spec.status !== 'REJECTED';
   const isSubmitted = spec.status === 'SUBMITTED' || spec.status === 'REVIEWED';
   const hoursAfterDayStart = -spec.daysFromToday * 24;
-  const catalogOptions = catalogOptionsFor(spec.orderNumber, hidePrice);
-  const ownLine = catalogOptions.find(
-    (option) => option.orderLineId === orderLineId(spec.orderNumber, spec.service),
-  );
-  const items =
-    isSubmitted && ownLine
-      ? [toItem(spec.key, ownLine, accepted, service.unitRate, hidePrice)]
-      : [];
+  const ownLine = assignedOptionFor(spec, hidePrice);
+  // Backend dev creates the item when the work is assigned, at 0 pieces until submitted.
+  const items = [toItem(spec.key, ownLine, isSubmitted ? accepted : 0, hidePrice)];
   const unitRate = hidePrice ? null : service.unitRate;
   return {
     assignmentId: mockUuid('4f6a1c2e-8b3d-4e5f-9a1b-', spec.key),
@@ -350,19 +335,16 @@ function buildTask(spec: MockTaskSpec, index: number): MyTaskDto {
     customerName: customer.customerName,
     location: customer.location,
     showPriceOnMobile: !hidePrice,
-    catalogOptions,
+    catalogOptions: [ownLine],
     items,
     dailyExpense: toAllowance(spec, index),
     orderLine: {
       orderLineId: orderLineId(spec.orderNumber, spec.service),
-      lineNumber: 1,
       garmentDescription: spec.garment.description,
       serviceName: service.serviceName,
-      serviceCode: service.serviceCode,
       color: spec.garment.color,
       size: spec.garment.size,
       styleNumber: null,
-      unitRate,
     },
     unitRate,
     acceptedPayout: hidePrice ? null : roundToCents(accepted * service.unitRate),
@@ -375,7 +357,6 @@ function buildTask(spec: MockTaskSpec, index: number): MyTaskDto {
     reviewNotes: spec.reviewNotes ?? null,
     submittedAt: isSubmitted ? hoursAgo(hoursAfterDayStart - 8) : null,
     reviewedAt: spec.status === 'REVIEWED' ? hoursAgo(hoursAfterDayStart - 20) : null,
-    rejectedAt: spec.status === 'REJECTED' ? hoursAgo(hoursAfterDayStart + 1) : null,
     rejectionReason: spec.rejectionReason ?? null,
   };
 }
@@ -387,31 +368,26 @@ function buildSampleTask(): MyTaskDto {
   return {
     assignmentId: mockUuid('4f6a1c2e-8b3d-4e5f-9a1b-', MOCK_SAMPLE.key),
     taskType: 'SAMPLE',
-    sampleNumber: MOCK_SAMPLE.sampleNumber,
     orderId: quotationId,
     orderNumber: MOCK_SAMPLE.sampleNumber,
-    quotationId,
-    quotationNumber: MOCK_SAMPLE.quotationNumber,
     customerName: customer.customerName,
     location: 'Sample Stage',
     showPriceOnMobile: false,
+    // The job's pay is a daily allowance on backend dev, hidden (null) while prices are hidden.
+    dailyExpense: null,
     orderLine: {
       orderLineId: mockUuid(
         '55555555-5555-4555-8555-',
         `${MOCK_SAMPLE.key}${firstLine?.key ?? ''}`,
       ),
-      lineNumber: 1,
       garmentDescription: 'Denim jacket',
       serviceName: MOCK_SAMPLE.lines.map((line) => line.serviceName).join(', '),
-      serviceCode: 'SAMPLE',
       color: 'Indigo',
       size: 'M',
       styleNumber: null,
-      unitRate: null,
     },
     lines: MOCK_SAMPLE.lines.map((line) => ({
       id: mockUuid('66666666-6666-4666-8666-', `${MOCK_SAMPLE.key}${line.key}`),
-      quotationLineId: mockUuid('55555555-5555-4555-8555-', `${MOCK_SAMPLE.key}${line.key}`),
       serviceName: line.serviceName,
       acceptedQuantity: 0,
     })),
@@ -426,7 +402,6 @@ function buildSampleTask(): MyTaskDto {
     reviewNotes: null,
     submittedAt: null,
     reviewedAt: null,
-    rejectedAt: null,
     rejectionReason: null,
   };
 }
@@ -458,26 +433,21 @@ export function listMockTasks(): MyTaskDto[] {
   return tasks().map(copyTask);
 }
 
+/** Backend dev's slim response to an employee's accept / submit-work. */
 function toDailyAssignment(task: MyTaskDto): DailyAssignmentDto {
   return {
     id: task.assignmentId,
-    status: task.status,
-    acceptedAt: task.acceptedAt,
     taskType: task.taskType,
     orderId: task.orderId,
-    orderLineId: task.orderLine.orderLineId,
-    employeeId: MOCK_EMPLOYEE_ID,
+    status: task.status,
     assignmentDate: task.assignmentDate,
+    acceptedAt: task.acceptedAt,
+    submittedAt: task.submittedAt,
+    rejectedAt: null,
+    rejectionReason: task.rejectionReason,
     acceptedQuantity: task.acceptedQuantity,
     customerSignatureUrl: task.customerSignatureUrl,
     workerNotes: task.notes,
-    submittedAt: task.submittedAt,
-    reviewNotes: task.reviewNotes,
-    reviewedById: task.reviewedAt ? MOCK_SUPERVISOR_ID : null,
-    reviewedAt: task.reviewedAt,
-    assignedById: MOCK_SUPERVISOR_ID,
-    createdAt: task.assignmentDate,
-    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -508,6 +478,8 @@ export interface MockSubmission {
   items: readonly { serviceId: string; orderLineId?: string; acceptedQuantity: number }[];
   acceptedQuantity: number | null;
   note: string | null;
+  /** Whether a photo URL came with it (a SAMPLE task may be submitted without one). */
+  hasPhoto: boolean;
 }
 
 /** Splits a sample job's count over its lines like the backend: each line up to its target, the rest on the last. */
@@ -522,7 +494,10 @@ function allocateSampleLines(task: MyTaskDto, total: number): void {
   });
 }
 
-/** Records an ORDER task's pieces per catalog line, as submit-work does (backend 38cf43c). */
+/**
+ * Records an ORDER task's pieces per assigned service, as submit-work does on backend dev: each
+ * request entry matched by line, else by service; assigned services left out stay at 0.
+ */
 function recordOrderItems(task: MyTaskDto, submission: MockSubmission, url: string): void {
   const options = task.catalogOptions ?? [];
   const showPrice = task.showPriceOnMobile !== false;
@@ -536,20 +511,28 @@ function recordOrderItems(task: MyTaskDto, submission: MockSubmission, url: stri
             acceptedQuantity: submission.acceptedQuantity ?? 0,
           },
         ];
-  const items = requested.map((request) => {
+  const quantities = new Map<string, number>();
+  for (const request of requested) {
     const option =
       options.find((candidate) => candidate.orderLineId === request.orderLineId) ??
       options.find((candidate) => candidate.serviceId === request.serviceId);
     if (!option) {
-      throw mockApiError(404, `Catalog service with ID "${request.serviceId}" not found`, {
-        method: 'POST',
-        url,
-      });
+      throw mockApiError(
+        400,
+        `Service "${request.serviceId}" is not assigned on this task. Employees can only submit assigned services.`,
+        { method: 'POST', url },
+      );
     }
-    const rate =
-      Object.values(SERVICES).find((service) => service.id === option.serviceId)?.unitRate ?? 0;
-    return toItem(task.assignmentId.slice(-5), option, request.acceptedQuantity, rate, !showPrice);
-  });
+    quantities.set(option.orderLineId, request.acceptedQuantity);
+  }
+  const items = options.map((option) =>
+    toItem(
+      task.assignmentId.slice(-5),
+      option,
+      quantities.get(option.orderLineId) ?? 0,
+      !showPrice,
+    ),
+  );
   const total = items.reduce((sum, item) => sum + item.acceptedQuantity, 0);
   if (total <= 0) {
     throw mockApiError(
@@ -607,7 +590,7 @@ export function recordMockSubmission(
   }
   task.status = 'SUBMITTED';
   task.notes = submission.note ?? task.notes;
-  task.customerSignatureUrl = MOCK_SHEET_PHOTO;
+  if (submission.hasPhoto) task.customerSignatureUrl = MOCK_SHEET_PHOTO;
   task.submittedAt = new Date().toISOString();
   return toDailyAssignment(task);
 }

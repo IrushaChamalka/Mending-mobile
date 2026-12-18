@@ -1,7 +1,7 @@
 import type { ExpenseDto, SalaryAssignmentDto, SalaryPaymentDto } from '../data/dto';
 import type { ApprovedEarning } from '../types';
 
-/** A reviewed assignment item as GET /employee/salary sends it (backend 38cf43c getMySalary). */
+/** A reviewed assignment item as GET /employee/salary sends it (backend dev getMySalary). */
 export function makeSalaryAssignmentDto(
   overrides: Partial<SalaryAssignmentDto> = {},
 ): SalaryAssignmentDto {
@@ -11,20 +11,11 @@ export function makeSalaryAssignmentDto(
     taskType: 'ORDER',
     orderId: '11111111-1111-4111-8111-111111111111',
     orderNumber: 'ORD-2026-0142',
-    customerName: 'Lanka Apparel Ltd',
-    branchName: 'Biyagama',
-    garmentDescription: 'Denim jacket',
     serviceName: 'Mending',
-    serviceCode: 'MEND',
     assignmentDate: '2026-10-08T00:00:00.000Z',
     acceptedQuantity: 190,
     showPriceOnMobile: true,
-    unitEmployeeRate: 18,
     earnedAmount: 3420,
-    reviewedAt: '2026-10-08T15:00:00.000Z',
-    workerNotes: null,
-    reviewNotes: null,
-    customerSignatureUrl: null,
     ...overrides,
   };
 }
@@ -70,6 +61,7 @@ export function makeExpenseDto(overrides: Partial<ExpenseDto> = {}): ExpenseDto 
     amount: 1500,
     currency: 'LKR',
     status: 'GIVEN',
+    sourceType: 'ORDER',
     paymentMethod: 'CASH',
     givenAt: '2026-12-07T08:30:00.000Z',
     referenceNumber: 'REF-123',

@@ -221,6 +221,7 @@ describe('useWithdrawRequestViewModel', () => {
           totalEarned: 10000,
           totalPaid: 10000,
           remainingBalance: 0,
+          overpaid: 0,
           totalAcceptedGarments: 0,
           currency: 'LKR',
         },

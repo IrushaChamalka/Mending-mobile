@@ -4,6 +4,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, radius, sizes, type TextVariant } from '@/shared/theme';
 import { getInitials } from '@/shared/utils/initials';
+import { mediaCacheKey } from '@/shared/utils/mediaCacheKey';
 
 import { AppText } from './AppText';
 
@@ -31,7 +32,7 @@ export function Avatar({ name, size = 'sm', imageUrl, style, testID }: AvatarPro
     <View style={[styles.base, sizeStyles[size], style]} testID={testID} accessibilityLabel={name}>
       {imageUrl ? (
         <Image
-          source={{ uri: imageUrl }}
+          source={{ uri: imageUrl, cacheKey: mediaCacheKey(imageUrl) }}
           style={[styles.image, sizeStyles[size]]}
           contentFit="cover"
         />

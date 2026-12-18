@@ -65,6 +65,13 @@ describe('mockTasksApi', () => {
     expect(tasks.some((task) => task.dailyExpense?.status === 'GIVEN')).toBe(true);
   });
 
+  it('lists only the assigned services, with their items created at 0 pieces (backend dev)', async () => {
+    const tasks = await loadTasks();
+    const open = tasks.find((task) => task.taskType === 'ORDER' && task.status === 'ACCEPTED');
+    expect(open?.catalogOptions).toHaveLength(1);
+    expect(open?.items?.map((item) => item.acceptedQuantity)).toEqual([0]);
+  });
+
   it('records an order task’s pieces per catalog line, like submit-work', async () => {
     const open = (await loadTasks()).find(
       (task) => task.taskType === 'ORDER' && task.status === 'ACCEPTED',
@@ -76,6 +83,7 @@ describe('mockTasksApi', () => {
       items: [{ serviceId: line.serviceId, orderLineId: line.orderLineId, acceptedQuantity: 40 }],
       acceptedQuantity: null,
       note: null,
+      hasPhoto: true,
     });
 
     const after = (await loadTasks()).find((task) => task.assignmentId === open.assignmentId);
@@ -89,7 +97,12 @@ describe('mockTasksApi', () => {
     );
     if (!open) throw new Error('fixture missing an accepted order task');
     expect(() =>
-      recordMockSubmission(open.assignmentId, { items: [], acceptedQuantity: 0, note: null }),
+      recordMockSubmission(open.assignmentId, {
+        items: [],
+        acceptedQuantity: 0,
+        note: null,
+        hasPhoto: true,
+      }),
     ).toThrow('Total accepted quantity across submitted catalog items must be greater than 0.');
   });
 
@@ -97,10 +110,17 @@ describe('mockTasksApi', () => {
     const sample = (await loadTasks()).find((task) => task.taskType === 'SAMPLE');
     if (!sample) throw new Error('fixture missing a sample job');
 
-    recordMockSubmission(sample.assignmentId, { items: [], acceptedQuantity: 9, note: null });
+    recordMockSubmission(sample.assignmentId, {
+      items: [],
+      acceptedQuantity: 9,
+      note: null,
+      hasPhoto: false,
+    });
 
     const after = (await loadTasks()).find((task) => task.assignmentId === sample.assignmentId);
     expect(after?.acceptedQuantity).toBe(9);
+    // Backend dev takes a sample job without a photo.
+    expect(after?.customerSignatureUrl).toBeNull();
     expect(after?.lines?.reduce((sum, line) => sum + line.acceptedQuantity, 0)).toBe(9);
   });
 
@@ -110,7 +130,12 @@ describe('mockTasksApi', () => {
     );
     if (!future) throw new Error('fixture missing a future task');
     expect(() =>
-      recordMockSubmission(future.assignmentId, { items: [], acceptedQuantity: 5, note: null }),
+      recordMockSubmission(future.assignmentId, {
+        items: [],
+        acceptedQuantity: 5,
+        note: null,
+        hasPhoto: true,
+      }),
     ).toThrow(/Cannot submit work for future assignment date/);
   });
 });

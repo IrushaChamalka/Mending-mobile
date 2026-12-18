@@ -5,9 +5,21 @@ import type { Task, TaskAllowance, TaskWorkItem, TaskWorkLine } from '../types';
 
 import type { AssignmentItemDto, CatalogOptionDto, MyTaskDto, SampleLineDto } from './dto';
 
+const PLACEHOLDER_GARMENT_DESCRIPTIONS = new Set([
+  'batch production mending',
+  'multi-catalog order task',
+  'sample piece',
+]);
+
 function textOrNull(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
+}
+
+function garmentDescriptionOrNull(value: string | null | undefined): string | null {
+  const trimmed = textOrNull(value);
+  if (!trimmed) return null;
+  return PLACEHOLDER_GARMENT_DESCRIPTIONS.has(trimmed.toLowerCase()) ? null : trimmed;
 }
 
 function toWorkLine(option: CatalogOptionDto): TaskWorkLine {
@@ -15,7 +27,7 @@ function toWorkLine(option: CatalogOptionDto): TaskWorkLine {
     orderLineId: option.orderLineId,
     serviceId: option.serviceId,
     serviceName: textOrNull(option.serviceName),
-    garmentDescription: textOrNull(option.garmentDescription),
+    garmentDescription: garmentDescriptionOrNull(option.garmentDescription),
     unitRate: option.unitRate ?? null,
   };
 }
@@ -24,7 +36,7 @@ function itemToWorkItem(item: AssignmentItemDto): TaskWorkItem {
   return {
     id: item.id,
     serviceName: textOrNull(item.serviceName),
-    garmentDescription: textOrNull(item.garmentDescription),
+    garmentDescription: garmentDescriptionOrNull(item.garmentDescription),
     quantity: item.acceptedQuantity,
     amount: item.earnedAmount ?? null,
   };
@@ -55,7 +67,7 @@ export function toTask(dto: MyTaskDto): Task {
   const type = dto.taskType ?? 'ORDER';
   const isSubmitted = Boolean(dto.submittedAt);
   const serviceName = textOrNull(line.serviceName);
-  const garmentDescription = textOrNull(line.garmentDescription);
+  const garmentDescription = garmentDescriptionOrNull(line.garmentDescription);
   const showPrice = dto.showPriceOnMobile !== false;
   const workItems =
     type === 'SAMPLE'
@@ -99,12 +111,12 @@ export function toTask(dto: MyTaskDto): Task {
     location: textOrNull(dto.location),
     acceptedAt: dto.acceptedAt ?? null,
     payout: {
-      unitRate: showPrice ? (dto.unitRate ?? line.unitRate ?? null) : null,
+      unitRate: showPrice ? (dto.unitRate ?? null) : null,
       accepted: showPrice ? (dto.acceptedPayout ?? null) : null,
     },
     rejectionReason: textOrNull(dto.rejectionReason),
     workLines: type === 'SAMPLE' ? [] : (dto.catalogOptions ?? []).map(toWorkLine),
     workItems,
-    allowance: toAllowance(dto.dailyExpense),
+    allowance: type === 'SAMPLE' && !showPrice ? null : toAllowance(dto.dailyExpense),
   };
 }

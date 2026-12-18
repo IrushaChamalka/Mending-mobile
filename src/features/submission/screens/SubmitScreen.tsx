@@ -58,7 +58,7 @@ export default function SubmitScreen(): JSX.Element {
     <Header title="Submit work" subtitle={task?.title} onBack={viewModel.goBack} right={pill} />
   );
 
-  if (state === 'form' && viewModel.photoUri) {
+  if (state === 'form') {
     return (
       <Screen
         scroll

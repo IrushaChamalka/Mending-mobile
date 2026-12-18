@@ -18,7 +18,7 @@ export interface WorkSubmission {
   /** Pieces per catalog line; empty to send `quantity` as the single count. */
   items: readonly SubmissionItem[];
   quantity: number;
-  photoUrl: string;
+  photoUrl: string | null;
   note: string | null;
 }
 
@@ -28,7 +28,8 @@ export interface WorkSubmission {
  * of an omitted field (API_CONTRACT §6.2).
  */
 export function toSubmitWorkRequest(submission: WorkSubmission): SubmitWorkRequestDto {
-  const body: SubmitWorkRequestDto = { customerSignatureUrl: submission.photoUrl };
+  const body: SubmitWorkRequestDto = {};
+  if (submission.photoUrl !== null) body.customerSignatureUrl = submission.photoUrl;
   const items = submission.items.filter((item) => item.quantity > 0);
   if (items.length > 0) {
     body.items = items.map((item) => ({

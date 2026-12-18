@@ -82,6 +82,17 @@ describe('summarizePeriod', () => {
     expect(summary.items).toBe(190 + 14 + 190 + 184 + 184);
   });
 
+  it('leaves submitted sample jobs out: their pay is a daily allowance on backend dev', () => {
+    const sample = makeTask({
+      ...submitted,
+      id: 'sample-1',
+      type: 'SAMPLE',
+      payout: { unitRate: 1500, accepted: 1500 },
+    });
+    const summary = summarizePeriod([], [submitted, sample], periodFor('thisMonth', today));
+    expect(summary.pending).toBe(3312);
+  });
+
   it('ignores open and reviewed tasks: reviewed work is already in the salary', () => {
     const open = makeTask({ status: 'ACCEPTED', dueDate: today });
     const reviewed = makeTask({ status: 'REVIEWED', dueDate: today });

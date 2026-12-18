@@ -98,8 +98,8 @@ export default function TaskDetailScreen(): JSX.Element {
         ) : null}
         {viewModel.canRetake ? (
           <Button
-            title="Take a new photo"
-            leftIcon="camera"
+            title={task.type === 'SAMPLE' ? 'Submit again' : 'Take a new photo'}
+            leftIcon={task.type === 'SAMPLE' ? 'send' : 'camera'}
             variant={upload.canRetry ? 'outline' : 'primary'}
             onPress={viewModel.completeTask}
             testID="task-retake"
@@ -111,7 +111,7 @@ export default function TaskDetailScreen(): JSX.Element {
     footer = (
       <Button
         title="Submit today's work"
-        leftIcon="camera"
+        leftIcon={task.type === 'SAMPLE' ? 'send' : 'camera'}
         onPress={viewModel.completeTask}
         testID="task-complete"
       />

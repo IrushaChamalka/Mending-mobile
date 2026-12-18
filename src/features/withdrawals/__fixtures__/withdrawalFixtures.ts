@@ -82,6 +82,7 @@ export function makeSalary(overrides: Partial<Salary> = {}): Salary {
       totalEarned: 25560,
       totalPaid: 10000,
       remainingBalance: 15560,
+      overpaid: 0,
       totalAcceptedGarments: 1296,
       currency: 'LKR',
     },

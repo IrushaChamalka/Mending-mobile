@@ -1,10 +1,10 @@
 /**
- * Mock earnings api for EXPO_PUBLIC_USE_MOCK_API=true. Approved earnings come from the mock tasks'
- * reviewed assignments, one row per submitted item, exactly as the backend lists them, so the
- * earnings screens agree with the task list. Allowances come from the mock tasks' daily expenses.
- * Two recorded payouts make LKR 10,000 withdrawn, as in the designs.
+ * Mock earnings api for EXPO_PUBLIC_USE_MOCK_API=true, in backend dev's shapes. Approved earnings
+ * come from the mock tasks' reviewed ORDER assignments, one row per item with pieces, so the
+ * earnings screens agree with the task list (sample jobs are allowances, not salary). Allowances
+ * come from the mock tasks' daily expenses. Two recorded payouts make LKR 10,000 withdrawn, as in
+ * the designs.
  */
-import { getSessionUser } from '@/features/auth';
 import { listMockTasks } from '@/features/tasks';
 import { mockDelay } from '@/shared/api/mock';
 import { shiftCalendarDate, todayCalendarDate } from '@/shared/utils/date';
@@ -61,10 +61,10 @@ function mockPayments(): SalaryPaymentDto[] {
   ];
 }
 
-/** Reviewed work: one row per submitted item, as the backend's getMySalary lists it. */
+/** Reviewed ORDER work: one row per item, as backend dev's getMySalary lists it. */
 function approvedAssignments(): SalaryAssignmentDto[] {
   return listMockTasks()
-    .filter((task) => task.status === 'REVIEWED')
+    .filter((task) => task.status === 'REVIEWED' && task.taskType !== 'SAMPLE')
     .flatMap((task) =>
       (task.items ?? []).map((item) => ({
         assignmentId: task.assignmentId,
@@ -72,20 +72,11 @@ function approvedAssignments(): SalaryAssignmentDto[] {
         taskType: 'ORDER' as const,
         orderId: task.orderId,
         orderNumber: task.orderNumber ?? 'ORD',
-        customerName: task.customerName ?? null,
-        branchName: task.location ?? null,
-        garmentDescription: item.garmentDescription ?? null,
         serviceName: item.serviceName ?? null,
-        serviceCode: item.serviceCode ?? null,
         assignmentDate: task.assignmentDate,
         acceptedQuantity: item.acceptedQuantity,
         showPriceOnMobile: task.showPriceOnMobile !== false,
-        unitEmployeeRate: item.unitEmployeeRate ?? null,
         earnedAmount: item.earnedAmount ?? null,
-        reviewedAt: task.reviewedAt ?? null,
-        workerNotes: task.notes ?? null,
-        reviewNotes: task.reviewNotes ?? null,
-        customerSignatureUrl: task.customerSignatureUrl ?? null,
       })),
     );
 }
@@ -94,15 +85,18 @@ function approvedAssignments(): SalaryAssignmentDto[] {
 function mockExpenses(): ExpenseDto[] {
   const today = todayCalendarDate();
   return listMockTasks()
-    .flatMap((task) => (task.dailyExpense ? [task.dailyExpense] : []))
-    .sort((a, b) => (a.expenseDate < b.expenseDate ? 1 : -1))
-    .map((expense) => ({
+    .flatMap((task) =>
+      task.dailyExpense ? [{ expense: task.dailyExpense, source: task.taskType ?? 'ORDER' }] : [],
+    )
+    .sort((a, b) => (a.expense.expenseDate < b.expense.expenseDate ? 1 : -1))
+    .map(({ expense, source }) => ({
       id: expense.id,
       expenseNumber: expense.expenseNumber,
       expenseDate: expense.expenseDate,
       amount: expense.amount,
       currency: expense.currency,
       status: expense.status,
+      sourceType: source,
       paymentMethod: 'CASH',
       givenAt: expense.givenAt ?? null,
       referenceNumber: null,
@@ -114,7 +108,6 @@ function mockExpenses(): ExpenseDto[] {
 export const mockEarningsApi: EarningsApi = {
   async getSalary(): Promise<SalaryResponseDto> {
     await mockDelay();
-    const user = getSessionUser();
     const approved = approvedAssignments();
     const payments = mockPayments();
     const expenses = mockExpenses();
@@ -122,17 +115,13 @@ export const mockEarningsApi: EarningsApi = {
       approved.reduce((sum, item) => sum + (item.earnedAmount ?? 0), 0),
     );
     const totalPaid = roundToCents(payments.reduce((sum, item) => sum + item.amount, 0));
+    const pending = expenses.filter((expense) => expense.status === 'PENDING');
     return {
-      employee: {
-        id: user?.id ?? '',
-        userId: user?.employeeId ?? null,
-        name: null,
-        role: 'EMPLOYEE',
-      },
       salarySummary: {
         totalEarned,
         totalPaid,
         remainingBalance: Math.max(0, roundToCents(totalEarned - totalPaid)),
+        overpaidAmount: Math.max(0, roundToCents(totalPaid - totalEarned)),
         totalAcceptedGarments: approved.reduce((sum, item) => sum + item.acceptedQuantity, 0),
         paymentCount: payments.length,
         currency: 'LKR',
@@ -143,16 +132,9 @@ export const mockEarningsApi: EarningsApi = {
             .filter((expense) => expense.status === 'GIVEN')
             .reduce((sum, expense) => sum + expense.amount, 0),
         ),
-        pendingCount: expenses.filter((expense) => expense.status === 'PENDING').length,
+        totalPending: roundToCents(pending.reduce((sum, expense) => sum + expense.amount, 0)),
+        pendingCount: pending.length,
       },
-      dailyExpenses: expenses.map((expense) => ({
-        id: expense.id,
-        expenseNumber: expense.expenseNumber,
-        expenseDate: expense.expenseDate,
-        amount: expense.amount,
-        status: expense.status,
-        givenAt: expense.givenAt ?? null,
-      })),
       acceptedAssignments: approved,
       payments,
     };

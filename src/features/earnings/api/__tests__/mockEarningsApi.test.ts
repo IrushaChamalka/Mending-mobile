@@ -31,7 +31,21 @@ describe('mockEarningsApi', () => {
     const payload = salaryResponseSchema.parse(await mockEarningsApi.getSalary());
     expect(payload.expenseSummary?.totalGiven).toBeGreaterThan(0);
     expect(payload.expenseSummary?.pendingCount).toBeGreaterThan(0);
-    expect(payload.dailyExpenses?.length).toBeGreaterThan(0);
+    expect(payload.expenseSummary?.totalPending).toBeGreaterThan(0);
+  });
+
+  it('lists reviewed ORDER work only: sample jobs are allowances on backend dev', async () => {
+    const payload = salaryResponseSchema.parse(await mockEarningsApi.getSalary());
+    const types = payload.acceptedAssignments.map((row) => (row as { taskType?: string }).taskType);
+    expect(types.every((type) => type === 'ORDER')).toBe(true);
+  });
+
+  it('says what each allowance is for', async () => {
+    const payload = expensesResponseSchema.parse(await mockEarningsApi.getExpenses());
+    const sources = payload.expenses.map(
+      (expense) => (expense as { sourceType?: string }).sourceType,
+    );
+    expect(sources.every((source) => source === 'ORDER' || source === 'SAMPLE')).toBe(true);
   });
 
   it('serves the allowances newest first', async () => {

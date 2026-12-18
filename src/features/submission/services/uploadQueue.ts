@@ -69,7 +69,7 @@ function setProgress(itemId: string, fraction: number): void {
 }
 
 function removeItem(item: UploadQueueItem): void {
-  deleteQueuedPhoto(item.photoName);
+  if (item.photoName !== null) deleteQueuedPhoto(item.photoName);
   useUploadQueueStore.getState().removeItem(item.id);
   useUploadProgressStore.getState().clearProgress(item.id);
 }
@@ -87,9 +87,9 @@ function failItem(item: UploadQueueItem, attempts: number, error: UploadError): 
 }
 
 /** After success: delete the local file, show the task as submitted, then refetch the tasks. */
-function completeItem(item: UploadQueueItem, photoUrl: string): void {
+function completeItem(item: UploadQueueItem, photoUrl: string | null): void {
   const syncedAt = new Date().toISOString();
-  deleteQueuedPhoto(item.photoName);
+  if (item.photoName !== null) deleteQueuedPhoto(item.photoName);
   markTaskSubmitted(queryClient, item.taskId, {
     quantity: item.quantity,
     items: item.items
@@ -119,7 +119,7 @@ function completeItem(item: UploadQueueItem, photoUrl: string): void {
  */
 function completeAsAlreadySubmitted(item: UploadQueueItem): void {
   const syncedAt = new Date().toISOString();
-  deleteQueuedPhoto(item.photoName);
+  if (item.photoName !== null) deleteQueuedPhoto(item.photoName);
   useUploadQueueStore.getState().completeItem(item.id, syncedAt);
   logger.breadcrumb('upload_success', {
     taskId: item.taskId,
@@ -167,7 +167,7 @@ function handleFailure(item: UploadQueueItem, error: unknown): void {
 }
 
 async function uploadItem(item: UploadQueueItem): Promise<void> {
-  if (item.photoUrl === null && !queuedPhotoExists(item.photoName)) {
+  if (item.photoName !== null && item.photoUrl === null && !queuedPhotoExists(item.photoName)) {
     logger.error('A queued photo is missing', undefined, { submissionId: item.id });
     failItem(item, item.attempts, MISSING_PHOTO_ERROR);
     return;
@@ -180,7 +180,7 @@ async function uploadItem(item: UploadQueueItem): Promise<void> {
 
   try {
     let { photoUrl } = item;
-    if (photoUrl === null) {
+    if (item.photoName !== null && photoUrl === null) {
       photoUrl = await submissionRepository.uploadPhoto(
         item.taskId,
         queuedPhotoUri(item.photoName),
@@ -276,7 +276,7 @@ export async function enqueueSubmission(input: SubmissionInput): Promise<string>
   if (!user) throw new Error('No signed-in user to queue the submission for.');
 
   const id = randomUUID();
-  const photoName = await saveQueuedPhoto(input.photoUri, id);
+  const photoName = input.photoUri !== null ? await saveQueuedPhoto(input.photoUri, id) : null;
 
   // A new submission replaces the task's earlier ones that are not mid-upload (normally a failed one).
   for (const earlier of ownUploads(useUploadQueueStore.getState().items, user.id)) {
@@ -364,7 +364,9 @@ export function startUploadQueue(): void {
     if (item.status === 'uploading') updateItem(item.id, { status: 'queued' });
   }
   // Synchronous and before any enqueue can start, so a photo being queued is never mistaken for a stray.
-  deleteUnqueuedPhotos(new Set(items.map((item) => item.photoName)));
+  deleteUnqueuedPhotos(
+    new Set(items.map((item) => item.photoName).filter((name): name is string => name !== null)),
+  );
 
   subscribeToOnlineStatus((online) => {
     if (online) void processUploadQueue();

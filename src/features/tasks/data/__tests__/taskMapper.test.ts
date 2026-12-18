@@ -65,7 +65,6 @@ describe('toTask', () => {
         showPriceOnMobile: false,
         unitRate: null,
         acceptedPayout: null,
-        orderLine: { ...makeTaskDto().orderLine, unitRate: null },
         catalogOptions: [
           {
             orderLineId: '22222222-2222-4222-8222-222222222222',
@@ -84,7 +83,6 @@ describe('toTask', () => {
     const task = toTask(
       makeTaskDto({
         status: 'REJECTED',
-        rejectedAt: '2026-10-20T06:00:00.000Z',
         rejectionReason: ' On leave. ',
       }),
     );
@@ -103,15 +101,11 @@ describe('toTask', () => {
         items: [
           {
             id: 'item-1',
-            orderLineId: '22222222-2222-4222-8222-222222222222',
             serviceId: '44444444-4444-4444-8444-444444444444',
             serviceName: 'Mending & Stitch Repair',
-            serviceCode: 'MEND',
             garmentDescription: "Men's Formal Shirts",
             acceptedQuantity: 136,
-            unitEmployeeRate: 18,
             earnedAmount: 2448,
-            notes: null,
           },
         ],
       }),
@@ -194,13 +188,12 @@ describe('toTask', () => {
       makeTaskDto({
         taskType: 'SAMPLE',
         prdNumber: undefined,
-        sampleNumber: 'SMP-2026-0007',
         orderNumber: 'SMP-2026-0007',
         catalogOptions: undefined,
         items: undefined,
         lines: [
-          { id: 'l1', quotationLineId: 'q1', serviceName: 'Mending', acceptedQuantity: 4 },
-          { id: 'l2', quotationLineId: 'q2', serviceName: 'Rework', acceptedQuantity: 0 },
+          { id: 'l1', serviceName: 'Mending', acceptedQuantity: 4 },
+          { id: 'l2', serviceName: 'Rework', acceptedQuantity: 0 },
         ],
       }),
     );
@@ -212,6 +205,42 @@ describe('toTask', () => {
     ]);
   });
 
+  it('shows sample daily expense only when showPriceOnMobile is true', () => {
+    const sampleExpense = {
+      id: 'exp-sample-1',
+      expenseNumber: 'EXP-20261213-0001',
+      expenseDate: '2026-12-13T00:00:00.000Z',
+      amount: 1500,
+      currency: 'LKR',
+      status: 'PENDING' as const,
+      givenAt: null,
+      isOverdue: true,
+    };
+
+    const visibleSample = toTask(
+      makeTaskDto({
+        taskType: 'SAMPLE',
+        showPriceOnMobile: true,
+        dailyExpense: sampleExpense,
+      }),
+    );
+    expect(visibleSample.allowance).toEqual({
+      amount: 1500,
+      currency: 'LKR',
+      status: 'PENDING',
+      givenAt: null,
+    });
+
+    const hiddenSample = toTask(
+      makeTaskDto({
+        taskType: 'SAMPLE',
+        showPriceOnMobile: false,
+        dailyExpense: sampleExpense,
+      }),
+    );
+    expect(hiddenSample.allowance).toBeNull();
+  });
+
   it('titles the work by service, then garment, then a generic title', () => {
     const line = makeTaskDto().orderLine;
     expect(toTask(makeTaskDto({ orderLine: { ...line, serviceName: '  ' } })).title).toBe(
@@ -221,5 +250,41 @@ describe('toTask', () => {
       toTask(makeTaskDto({ orderLine: { ...line, garmentDescription: null, serviceName: null } }))
         .title,
     ).toBe('Task');
+  });
+
+  it('drops placeholder garment descriptions like Batch Production Mending', () => {
+    const base = makeTaskDto();
+    const task = toTask(
+      makeTaskDto({
+        orderLine: {
+          ...base.orderLine,
+          garmentDescription: 'Batch Production Mending',
+          color: null,
+        },
+        catalogOptions: [
+          {
+            orderLineId: 'ol-1',
+            serviceId: 'srv-1',
+            serviceName: 'Mending',
+            garmentDescription: 'Batch Production Mending',
+            unitRate: 20,
+          },
+        ],
+        items: [
+          {
+            id: 'item-1',
+            serviceId: 'srv-1',
+            serviceName: 'Mending',
+            garmentDescription: 'Batch Production Mending',
+            acceptedQuantity: 5,
+            earnedAmount: 100,
+          },
+        ],
+      }),
+    );
+
+    expect(task.garment.description).toBeNull();
+    expect(task.workLines[0]?.garmentDescription).toBeNull();
+    expect(task.workItems[0]?.garmentDescription).toBeNull();
   });
 });

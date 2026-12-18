@@ -96,6 +96,26 @@ describe('submissionRepository', () => {
     );
   });
 
+  it('omits customerSignatureUrl when submitting a photo-free sample task', async () => {
+    submitWork.mockResolvedValue({ id: TASK_ID, status: 'SUBMITTED' });
+
+    await submissionRepository.submitWork(TASK_ID, {
+      items: [],
+      quantity: 10,
+      note: 'Sample pieces completed.',
+      photoUrl: null,
+    });
+
+    expect(submitWork).toHaveBeenCalledWith(
+      TASK_ID,
+      {
+        acceptedQuantity: 10,
+        workerNotes: 'Sample pieces completed.',
+      },
+      {},
+    );
+  });
+
   it('rejects an upload response without a URL as a non-retryable error', async () => {
     uploadPhoto.mockResolvedValue({ location: 'somewhere' });
 

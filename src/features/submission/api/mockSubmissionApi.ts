@@ -36,6 +36,7 @@ export const mockSubmissionApi: SubmissionApi = {
       items: body.items ?? [],
       acceptedQuantity: body.acceptedQuantity ?? null,
       note: body.workerNotes ?? null,
+      hasPhoto: body.customerSignatureUrl !== undefined,
     });
   },
 };

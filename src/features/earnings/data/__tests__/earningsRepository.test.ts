@@ -33,10 +33,8 @@ const SUMMARY = {
 describe('earningsRepository.fetchSalary', () => {
   it('maps the salary payload, keeping calendar days and dropping broken rows', async () => {
     getSalary.mockResolvedValue({
-      employee: { id: 'e1', userId: 'user00006', name: 'Kasun Fernando', role: 'EMPLOYEE' },
-      salarySummary: SUMMARY,
-      expenseSummary: { totalGiven: 3000, pendingCount: 1 },
-      dailyExpenses: [],
+      salarySummary: { ...SUMMARY, overpaidAmount: 2580 },
+      expenseSummary: { totalGiven: 3000, totalPending: 1500, pendingCount: 1 },
       acceptedAssignments: [makeSalaryAssignmentDto(), { assignmentId: 'broken' }],
       payments: [makeSalaryPaymentDto({ paymentMethod: 'MOBILE_WALLET' })],
     });
@@ -47,6 +45,7 @@ describe('earningsRepository.fetchSalary', () => {
       totalEarned: 3420,
       totalPaid: 6000,
       remainingBalance: 0,
+      overpaid: 2580,
       totalAcceptedGarments: 190,
       currency: 'LKR',
     });
@@ -67,7 +66,7 @@ describe('earningsRepository.fetchSalary', () => {
       type: 'PARTIAL',
       salaryMonth: '2026-10',
     });
-    expect(salary.allowances).toEqual({ totalGiven: 3000, pendingCount: 1 });
+    expect(salary.allowances).toEqual({ totalGiven: 3000, pendingCount: 1, totalPending: 1500 });
   });
 
   it('shows reviewed amounts even when the task hid its prices (backend 83d287c)', async () => {
@@ -85,11 +84,7 @@ describe('earningsRepository.fetchSalary', () => {
     getSalary.mockResolvedValue({
       salarySummary: SUMMARY,
       acceptedAssignments: [
-        makeSalaryAssignmentDto({
-          showPriceOnMobile: false,
-          unitEmployeeRate: null,
-          earnedAmount: null,
-        }),
+        makeSalaryAssignmentDto({ showPriceOnMobile: false, earnedAmount: null }),
         // A row of a single-line assignment has no item id: the assignment id keys it.
         makeSalaryAssignmentDto({ assignmentItemId: undefined, assignmentId: 'whole-assignment' }),
       ],
@@ -127,6 +122,7 @@ describe('earningsRepository.fetchAllowances', () => {
         amount: 1500,
         currency: 'LKR',
         status: 'GIVEN',
+        source: 'ORDER',
         method: 'CASH',
         givenAt: '2026-12-07T08:30:00.000Z',
         referenceNumber: 'REF-123',

@@ -73,7 +73,10 @@ function statusNoteFor(task: Task, today: CalendarDate): TaskStatusNote | null {
       }
       return {
         tone: 'info',
-        message: `When you finish, photograph the signed tally sheet and submit your count. ${SUPERVISOR_RECORDS}`,
+        message:
+          task.type === 'SAMPLE'
+            ? `When you finish, submit your count and any notes. ${SUPERVISOR_RECORDS}`
+            : `When you finish, photograph the signed tally sheet and submit your count. ${SUPERVISOR_RECORDS}`,
       };
     case 'SUBMITTED':
       return { tone: 'info', message: `Submitted. ${SUPERVISOR_RECORDS}` };
@@ -103,13 +106,31 @@ function allowanceLabel(allowance: TaskAllowance): string {
   return `${amount} · ${ALLOWANCE_STATUS_LABELS[allowance.status]}`;
 }
 
-/** Recorded pieces per service; a sample job lists its lines even before it is submitted. */
+/** Assigned services before submission, or recorded pieces per service once submitted. */
 function workSectionFor(task: Task): TaskWorkSection | null {
-  if (task.workItems.length === 0) return null;
-  if (task.type === 'ORDER' && !task.latestSubmission) return null;
+  if (task.type === 'ORDER' && !task.latestSubmission) {
+    if (task.workLines.length === 0) return null;
+    return {
+      title: task.workLines.length > 1 ? 'Assigned services' : 'Assigned service',
+      rows: task.workLines.map((line) => {
+        const parts = [line.serviceName, line.garmentDescription].filter(
+          (part, index, all): part is string => part !== null && all.indexOf(part) === index,
+        );
+        return {
+          id: line.orderLineId,
+          label: parts.join(' · ') || 'Service',
+          value: line.unitRate === null ? 'Assigned' : `LKR ${formatAmount(line.unitRate)} / pc`,
+        };
+      }),
+    };
+  }
+  // Backend dev keeps an assigned service the employee did not submit as an item at 0 pieces.
+  const items =
+    task.type === 'ORDER' ? task.workItems.filter((item) => item.quantity > 0) : task.workItems;
+  if (items.length === 0) return null;
   return {
     title: task.type === 'SAMPLE' ? 'Sample lines' : 'Work recorded',
-    rows: task.workItems.map((item) => {
+    rows: items.map((item) => {
       const pieces = `${formatCount(item.quantity)} ${WORK_UNIT}`;
       const parts = [item.serviceName, item.garmentDescription].filter(
         (part, index, all): part is string => part !== null && all.indexOf(part) === index,
@@ -140,7 +161,12 @@ function factsFor(task: Task, today: CalendarDate): TaskDetailFact[] {
   if (task.garment.size) facts.push({ label: 'Sizes', value: task.garment.size });
   if (task.type === 'SAMPLE') facts.push({ label: 'Type', value: 'Sample job' });
   if (task.productionNumber) facts.push({ label: 'Production no.', value: task.productionNumber });
-  if (task.allowance) facts.push({ label: 'Allowance', value: allowanceLabel(task.allowance) });
+  if (task.allowance) {
+    facts.push({
+      label: task.type === 'SAMPLE' ? 'Daily expense' : 'Allowance',
+      value: allowanceLabel(task.allowance),
+    });
+  }
   return facts;
 }
 
@@ -243,7 +269,11 @@ export function useTaskDetailViewModel(taskId: string): TaskDetailViewModel {
       if (canAccept) acceptTask.mutate({ taskId });
     },
     completeTask: () => {
-      router.push({ pathname: '/capture/[id]', params: { id: taskId } });
+      if (task?.type === 'SAMPLE') {
+        router.push({ pathname: '/submit/[id]', params: { id: taskId } });
+      } else {
+        router.push({ pathname: '/capture/[id]', params: { id: taskId } });
+      }
     },
     retryUpload: () => {
       if (upload) retryQueuedUpload(upload.itemId);

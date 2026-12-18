@@ -31,6 +31,7 @@ export const earningsRepository = {
         totalEarned: salarySummary.totalEarned,
         totalPaid: salarySummary.totalPaid,
         remainingBalance: salarySummary.remainingBalance,
+        overpaid: salarySummary.overpaidAmount ?? 0,
         totalAcceptedGarments: salarySummary.totalAcceptedGarments,
         currency: salarySummary.currency,
       },
@@ -42,6 +43,7 @@ export const earningsRepository = {
         ? {
             totalGiven: response.expenseSummary.totalGiven,
             pendingCount: response.expenseSummary.pendingCount,
+            totalPending: response.expenseSummary.totalPending ?? null,
           }
         : null,
     };
