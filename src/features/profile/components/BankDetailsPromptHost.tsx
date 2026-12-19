@@ -38,7 +38,8 @@ export function BankDetailsPromptHost(): JSX.Element | null {
       onClose={dismiss}
       onUpdate={() => {
         dismiss();
-        router.push('/profile/bank-details');
+        // withAnchor puts the Profile screen beneath, so back (and the tab) leads there, not out of the tab.
+        router.push('/profile/bank-details', { withAnchor: true });
       }}
     />
   );

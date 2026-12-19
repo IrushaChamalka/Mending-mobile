@@ -45,7 +45,7 @@ export default function ProfileScreen(): JSX.Element {
         name={viewModel.name}
         roleLabel={viewModel.roleLabel}
         imageUrl={viewModel.imageUrl}
-        onChangePhoto={viewModel.openPhotoCapture}
+        onChangePhoto={viewModel.openPhotoCapture ?? undefined}
       />
       <InfoRows
         rows={[

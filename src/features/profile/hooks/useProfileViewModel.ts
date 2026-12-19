@@ -10,6 +10,7 @@ import {
 } from '@/features/submission';
 import { usePendingAcceptCount } from '@/features/tasks';
 import { appVersionLabel } from '@/shared/config/appInfo';
+import { features } from '@/shared/config/features';
 import { formatPhoneNumber } from '@/shared/utils/phone';
 
 import {
@@ -55,8 +56,8 @@ export interface ProfileViewModel {
   openSyncCenter: () => void;
   openEditProfile: () => void;
   openBankDetails: () => void;
-  /** Opens the camera for a new profile photo. */
-  openPhotoCapture: () => void;
+  /** Opens the camera for a new profile photo, or null while the upload is off (`features`). */
+  openPhotoCapture: (() => void) | null;
   openChangePassword: () => void;
   /** Signs out at once, or first asks when unsent work would be lost (brief §13). */
   signOut: () => void;
@@ -123,9 +124,11 @@ export function useProfileViewModel(): ProfileViewModel {
     openBankDetails: () => {
       router.push('/profile/bank-details');
     },
-    openPhotoCapture: () => {
-      router.push('/profile-photo');
-    },
+    openPhotoCapture: features.profilePhotoUpload
+      ? () => {
+          router.push('/profile-photo');
+        }
+      : null,
     openChangePassword: () => {
       router.push('/profile/change-password');
     },

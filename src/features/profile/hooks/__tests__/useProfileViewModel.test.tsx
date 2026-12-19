@@ -82,6 +82,12 @@ describe('useProfileViewModel', () => {
     });
   });
 
+  it('offers no photo capture while the profile photo upload is off', async () => {
+    const result = await renderViewModel();
+
+    expect(result.current.openPhotoCapture).toBeNull();
+  });
+
   it('shows the session details while the profile is still loading', async () => {
     fetchProfile.mockReturnValue(new Promise(() => undefined));
     const result = await renderViewModel();

@@ -150,7 +150,8 @@ export function useWithdrawRequestViewModel(): WithdrawRequestViewModel {
     },
     // The bank details live on the profile (backend dev); the form there edits them.
     openPayoutAccount: () => {
-      router.push('/profile/bank-details');
+      // From another tab: withAnchor puts the Profile screen beneath, so back stays in the Profile tab.
+      router.push('/profile/bank-details', { withAnchor: true });
     },
     openHistory: () => {
       router.push('/withdraw/history');

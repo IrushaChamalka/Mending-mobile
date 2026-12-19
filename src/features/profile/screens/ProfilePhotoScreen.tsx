@@ -1,15 +1,26 @@
+import { Redirect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { JSX } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { CameraViewfinder, PhotoReview } from '@/features/submission';
+import { features } from '@/shared/config/features';
 import { spacing } from '@/shared/theme';
 import { Banner, EmptyState, Header, Loader, Screen } from '@/shared/ui';
 
 import { useProfilePhotoViewModel } from '../hooks/useProfilePhotoViewModel';
 
-/** A new profile photo with the front camera, then retake or save (not in the designs). */
+/**
+ * A new profile photo with the front camera, then retake or save (not in the designs). While the
+ * upload is off (`features.profilePhotoUpload`), a link here goes back to Profile without opening
+ * the camera.
+ */
 export default function ProfilePhotoScreen(): JSX.Element {
+  if (!features.profilePhotoUpload) return <Redirect href="/profile" />;
+  return <ProfilePhotoCapture />;
+}
+
+function ProfilePhotoCapture(): JSX.Element {
   const viewModel = useProfilePhotoViewModel();
   const { state } = viewModel;
 

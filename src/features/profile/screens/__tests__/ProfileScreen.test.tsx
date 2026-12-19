@@ -66,6 +66,13 @@ describe('ProfileScreen', () => {
     expect(viewModel.signOut).toHaveBeenCalled();
   });
 
+  it('leaves out the photo link while the profile photo upload is off', async () => {
+    useProfileViewModel.mockReturnValue(makeViewModel({ openPhotoCapture: null }));
+    await render(<ProfileScreen />);
+
+    expect(screen.queryByTestId('profile-change-photo')).toBeNull();
+  });
+
   it('leaves out the team rows when the employee has no team', async () => {
     useProfileViewModel.mockReturnValue(makeViewModel({ team: null, supervisor: null }));
     await render(<ProfileScreen />);
